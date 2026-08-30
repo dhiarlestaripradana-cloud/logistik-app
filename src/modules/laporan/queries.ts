@@ -20,7 +20,6 @@ export type DropDTO = {
   alamat: string;
   wilayah: string;
   statusDrop: string;
-  // Transparansi jatah per titik utk driver (revisi UAT Sprint 4)
   uangSatpam: number;
   uangGudang: number;
 };
@@ -36,7 +35,6 @@ export type TugasAktifDTO = {
   uangJalan: number;
   catatan: string | null;
   tujuan: DropDTO[];
-  // Loop revisi (Sprint 4): admin menolak laporan → trip kembali BERJALAN
   laporanPerluRevisi: boolean;
   catatanAdmin: string | null;
 };
@@ -47,7 +45,7 @@ export async function getTugasAktif(): Promise<TugasAktifDTO | null> {
 
   const p = await prisma.perjalanan.findFirst({
     where: {
-      driverId: session.user.id, // ← SCOPING MUTLAK
+      driverId: session.user.id,
       status: { in: ["DITUGASKAN", "BERJALAN"] },
     },
     include: {
@@ -63,25 +61,29 @@ export async function getTugasAktif(): Promise<TugasAktifDTO | null> {
     id: p.id,
     nomorSj: p.nomorSj,
     status: p.status as "DITUGASKAN" | "BERJALAN",
-    kendaraan: `${p.kendaraan.nomorPolisi} · ${p.kendaraan.merk} ${p.kendaraan.tipe}`,
+    // Pelindung kalau armada somehow kosong
+    kendaraan: p.kendaraan ? `${p.kendaraan.nomorPolisi} · ${p.kendaraan.merk} ${p.kendaraan.tipe}` : "Armada Belum Ditentukan",
     tanggalBerangkat: formatTanggalID(p.tanggalBerangkat),
     berangkatAktual: p.berangkatAktualAt ? fmtWaktu(p.berangkatAktualAt) : null,
-    kmAwal: p.kmAwal,
-    uangJalan: Number(p.uangJalan),
+    
+    // 👇 INI BIANG KEROKNYA: kmAwal wujud aslinya Decimal dari DB, jadi wajib dibungkus Number()
+    kmAwal: Number(p.kmAwal || 0), 
+    
+    uangJalan: Number(p.uangJalan || 0),
     catatan: p.catatan,
     tujuan: p.tujuan.map((t) => ({
       id: t.id,
       urutan: t.urutan,
-      namaCustomer: t.customer.nama,
-      alamat: t.customer.alamat,
-      wilayah: t.customer.wilayah,
+      // Pelindung kalau data customer ditarik tapi kosong
+      namaCustomer: t.customer?.nama || "(Tanpa Customer)",
+      alamat: t.customer?.alamat || "-",
+      wilayah: t.customer?.wilayah || "-",
       statusDrop: t.statusDrop,
-      uangSatpam: Number(t.uangSatpam),
-      uangGudang: Number(t.uangGudang),
+      uangSatpam: Number(t.uangSatpam || 0),
+      uangGudang: Number(t.uangGudang || 0),
     })),
     laporanPerluRevisi: p.laporan?.status === "PERLU_REVISI",
-    catatanAdmin:
-      p.laporan?.status === "PERLU_REVISI" ? (p.laporan.catatanAdmin ?? null) : null,
+    catatanAdmin: p.laporan?.status === "PERLU_REVISI" ? (p.laporan.catatanAdmin ?? null) : null,
   };
 }
 
@@ -94,7 +96,7 @@ export async function getTugasUntukLapor(
   const p = await prisma.perjalanan.findFirst({
     where: {
       id: tripId,
-      driverId: session.user.id, // ← SCOPING MUTLAK
+      driverId: session.user.id,
       status: "BERJALAN",
     },
     include: {
@@ -109,25 +111,27 @@ export async function getTugasUntukLapor(
     id: p.id,
     nomorSj: p.nomorSj,
     status: p.status as "BERJALAN",
-    kendaraan: `${p.kendaraan.nomorPolisi} · ${p.kendaraan.merk} ${p.kendaraan.tipe}`,
+    kendaraan: p.kendaraan ? `${p.kendaraan.nomorPolisi} · ${p.kendaraan.merk} ${p.kendaraan.tipe}` : "-",
     tanggalBerangkat: formatTanggalID(p.tanggalBerangkat),
     berangkatAktual: p.berangkatAktualAt ? fmtWaktu(p.berangkatAktualAt) : null,
-    kmAwal: p.kmAwal,
-    uangJalan: Number(p.uangJalan),
+    
+    // 👇 Sama, kmAwal wajib diamankan
+    kmAwal: Number(p.kmAwal || 0), 
+    
+    uangJalan: Number(p.uangJalan || 0),
     catatan: p.catatan,
     tujuan: p.tujuan.map((t) => ({
       id: t.id,
       urutan: t.urutan,
-      namaCustomer: t.customer.nama,
-      alamat: t.customer.alamat,
-      wilayah: t.customer.wilayah,
+      namaCustomer: t.customer?.nama || "(Tanpa Customer)",
+      alamat: t.customer?.alamat || "-",
+      wilayah: t.customer?.wilayah || "-",
       statusDrop: t.statusDrop,
-      uangSatpam: Number(t.uangSatpam),
-      uangGudang: Number(t.uangGudang),
+      uangSatpam: Number(t.uangSatpam || 0),
+      uangGudang: Number(t.uangGudang || 0),
     })),
     laporanPerluRevisi: p.laporan?.status === "PERLU_REVISI",
-    catatanAdmin:
-      p.laporan?.status === "PERLU_REVISI" ? (p.laporan.catatanAdmin ?? null) : null,
+    catatanAdmin: p.laporan?.status === "PERLU_REVISI" ? (p.laporan.catatanAdmin ?? null) : null,
   };
 }
 
@@ -147,7 +151,7 @@ export async function getRiwayatTugas(): Promise<RiwayatDTO[]> {
 
   const rows = await prisma.perjalanan.findMany({
     where: {
-      driverId: session.user.id, // ← SCOPING MUTLAK
+      driverId: session.user.id,
       status: { in: ["MENUNGGU_VERIFIKASI", "SELESAI", "DIBATALKAN"] },
     },
     include: {
@@ -163,7 +167,7 @@ export async function getRiwayatTugas(): Promise<RiwayatDTO[]> {
     id: p.id,
     nomorSj: p.nomorSj,
     tanggalBerangkat: formatTanggalID(p.tanggalBerangkat),
-    kendaraan: p.kendaraan.nomorPolisi,
+    kendaraan: p.kendaraan?.nomorPolisi || "-",
     jumlahDrop: p._count.tujuan,
     status: p.status,
     totalBiaya: p.laporan ? Number(p.laporan.totalBiayaDriver) : null,

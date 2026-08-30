@@ -193,11 +193,21 @@ export function PerjalananTable({ data }: { data: PerjalananListDTO[] }) {
             </Select>
           </div>
         </div>
-        <Link href="/perjalanan/buat">
-          <Button>
-            <Plus size={16} /> Buat Surat Jalan
-          </Button>
-        </Link>
+        
+        {/* 👇 INI DIA TOMBOL BARUNYA UDAH DITAMBAHIN DER */}
+        <div className="flex gap-2">
+          <a href="/api/pdf/manifest" target="_blank" rel="noreferrer">
+            <Button variant="outline" className="border-slate-300 text-slate-700 hover:bg-slate-50">
+              <Printer size={16} className="mr-2" /> Cetak Manifest Diterbitkan
+            </Button>
+          </a>
+          <Link href="/perjalanan/buat">
+            <Button>
+              <Plus size={16} className="mr-2" /> Buat Surat Jalan
+            </Button>
+          </Link>
+        </div>
+
       </div>
 
       <DataTable

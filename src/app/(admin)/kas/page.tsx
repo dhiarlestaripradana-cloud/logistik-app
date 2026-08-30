@@ -31,7 +31,7 @@ export default async function KasPage({
       <h1 className="text-2xl font-semibold text-slate-900">Buku Kas Umum</h1>
       <p className="text-sm text-slate-500">
         Ledger terpadu seluruh arus uang: input manual, potongan otomatis
-        Operasional Kantor, dan settlement trip (Sprint 4). Append-only —
+        Operasional Kantor, dan settlement trip. Append-only —
         salah catat dikoreksi dengan jurnal balik, bukan edit/hapus.
       </p>
 

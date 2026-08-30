@@ -51,7 +51,7 @@ export default async function LaporanPage({
         <h1 className="text-2xl font-semibold text-slate-900">Laporan Eksekutif &amp; Analitik Armada</h1>
         <p className="text-sm text-slate-500">
           Rekap trip SELESAI: pengeluaran, jarak tempuh, dan efisiensi BBM vs standar.
-          Baris merah = anomali boros &gt; 20% (Blueprint 4.4).
+          Baris merah = anomali boros &gt; 20%.
         </p>
       </div>
 

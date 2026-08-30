@@ -18,7 +18,7 @@ export default async function VerifikasiPage({
       <h1 className="text-2xl font-semibold text-slate-900">Verifikasi Laporan Driver</h1>
       <p className="text-sm text-slate-500">
         Antrian laporan pascakiriman menunggu audit. Setujui = settlement kas resmi
-        (2-Step Settlement, Blueprint 4.5); Minta Revisi = laporan kembali ke driver.
+        Minta Revisi = laporan kembali ke driver.
       </p>
 
       {sukses === "1" && (

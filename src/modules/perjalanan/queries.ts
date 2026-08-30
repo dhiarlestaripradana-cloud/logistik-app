@@ -279,3 +279,49 @@ export async function getTripAktifCount(): Promise<number> {
     where: { status: { in: [...STATUS_TRIP_AKTIF] } },
   });
 }
+
+// 👇👇 INI BAGIAN YANG UDAH DIPISAH SATPAM DAN GUDANGNYA 👇👇
+
+export type ManifestRowDTO = {
+  nomorSj: string;
+  driver: string;
+  kendaraan: string;
+  tujuan: string;
+  uangJalan: number;
+  uangSatpam: number; // 👈 Dipisah
+  uangGudang: number; // 👈 Dipisah
+  totalUang: number;
+};
+
+export async function getManifestDiterbitkan(): Promise<ManifestRowDTO[]> {
+  const trips = await prisma.perjalanan.findMany({
+    where: { status: { in: ["DITUGASKAN", "BERJALAN"] } },
+    include: {
+      driver: { select: { nama: true } },
+      kendaraan: { select: { nomorPolisi: true } },
+      tujuan: { include: { customer: { select: { nama: true } } } }
+    },
+    orderBy: { driver: { nama: "asc" } }
+  });
+
+  return trips.map(t => {
+    const uangJalan = Number(t.uangJalan);
+    
+    // 👇 Hitung terpisah
+    const uangSatpam = t.tujuan.reduce((s, d) => s + Number(d.uangSatpam), 0);
+    const uangGudang = t.tujuan.reduce((s, d) => s + Number(d.uangGudang), 0);
+    
+    const namaCustomers = t.tujuan.map(d => d.customer?.nama || "(Tanpa Nama)").join(" ; ");
+
+    return {
+      nomorSj: t.nomorSj,
+      driver: t.driver.nama,
+      kendaraan: t.kendaraan.nomorPolisi,
+      tujuan: namaCustomers,
+      uangJalan,
+      uangSatpam, // 👈 Dimasukin ke objek
+      uangGudang, // 👈 Dimasukin ke objek
+      totalUang: uangJalan + uangSatpam + uangGudang
+    };
+  });
+}
