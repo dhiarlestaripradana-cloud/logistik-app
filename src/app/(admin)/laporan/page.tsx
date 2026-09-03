@@ -169,6 +169,14 @@ export default async function LaporanPage({
           >
             <Printer size={14} /> Cetak PDF Audit
           </a>
+          <a
+            href={`/api/pdf/laporan-parkir?${qs}`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-medium text-amber-700 hover:bg-amber-100"
+          >
+            <Printer size={14} /> Cetak Audit Parkir
+          </a>
         </div>
       </div>
 

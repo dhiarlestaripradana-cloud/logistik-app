@@ -5,24 +5,15 @@ import type { LaporanOperasionalDTO } from "../queries";
 // =====================================================================
 //  PDF LAPORAN OPERASIONAL PERIODIK (gaya spreadsheet).
 //  Header tabel hijau, border solid — meniru tampilan Excel.
-//  Tiga tabel: (1) rincian biaya operasional per driver,
-//              (2) pembelian BBM per driver × armada × jenis BBM.
-//              (3) rincian rute/tujuan per driver.
 // =====================================================================
 
-const esc = (s: string | null | undefined) =>
-  (s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
+const esc = (s: string | null | undefined) => (s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const rp = (n: number) => (n > 0 ? formatRupiah(n) : "-");
-
-const ket = (list: string[]) =>
-  list.length ? `<div class="ket">(${esc(list.join(" ; "))})</div>` : "";
+const ket = (list: string[]) => list.length ? `<div class="ket">(${esc(list.join(" ; "))})</div>` : "";
 
 export function renderLaporanOperasionalHtml(d: LaporanOperasionalDTO): string {
   // ── Tabel 1: TOTAL OPERASIONAL CUSTOMER ──
-  const baris1 = d.tabel1
-    .map(
-      (r, i) => `
+  const baris1 = d.tabel1.map((r, i) => `
       <tr>
         <td class="c">${i + 1}</td>
         <td class="b">${esc(r.driver)}${ket(r.catatanDriver)}</td>
@@ -35,9 +26,7 @@ export function renderLaporanOperasionalHtml(d: LaporanOperasionalDTO): string {
         <td class="num">${rp(r.lain)}${ket(r.ketLain)}</td>
         <td class="num b">${rp(r.total)}</td>
         <td class="c">${r.jumlahTujuan}</td>
-      </tr>`
-    )
-    .join("");
+      </tr>`).join("");
 
   const t1 = d.total1;
   const totalRow1 = `
@@ -55,9 +44,7 @@ export function renderLaporanOperasionalHtml(d: LaporanOperasionalDTO): string {
       </tr>`;
 
   // ── Tabel 2: TOTAL PEMBELIAN BBM ──
-  const baris2 = d.tabel2
-    .map(
-      (r, i) => `
+  const baris2 = d.tabel2.map((r, i) => `
       <tr>
         <td class="c">${i + 1}</td>
         <td class="b">${esc(r.driver)}</td>
@@ -65,9 +52,7 @@ export function renderLaporanOperasionalHtml(d: LaporanOperasionalDTO): string {
         <td>${esc(r.jenisKendaraan)}</td>
         <td>${esc(r.jenisBbm)}</td>
         <td class="num b">${rp(r.totalBbm)}</td>
-      </tr>`
-    )
-    .join("");
+      </tr>`).join("");
 
   const totalRow2 = `
       <tr class="total">
@@ -75,10 +60,8 @@ export function renderLaporanOperasionalHtml(d: LaporanOperasionalDTO): string {
         <td class="num">${rp(d.total2Bbm)}</td>
       </tr>`;
 
-  // ── Tabel 3: RINCIAN RUTE DRIVER (TAMBAHAN BARU) ──
-  // Menggunakan optional chaining (?.) untuk jaga-jaga kalau datanya belum siap dari backend
-  const baris3 = d.tabel3?.map(
-      (r, i) => `
+  // ── Tabel 3: RINCIAN RUTE DRIVER ──
+  const baris3 = d.tabel3?.map((r, i) => `
       <tr>
         <td class="c">${i + 1}</td>
         <td class="b">${esc(r.driver)}</td>
@@ -86,11 +69,30 @@ export function renderLaporanOperasionalHtml(d: LaporanOperasionalDTO): string {
         <td class="mono c">${esc(r.noSuratJalan)}</td>
         <td>${esc(r.namaCustomer)}</td>
         <td>${esc(r.wilayah)}</td>
-      </tr>`
-    ).join("");
+      </tr>`).join("");
 
-  const kosong = (colspan: number) =>
-    `<tr><td colspan="${colspan}" class="c muted" style="padding:14px">Tidak ada data pada periode/filter ini.</td></tr>`;
+  // ── Tabel 4: HISTORI PARKIR (BARU) ──
+  const baris4 = d.tabel4?.map((r, i) => `
+      <tr>
+        <td class="c">${i + 1}</td>
+        <td class="c">${esc(r.tanggal)}</td>
+        <td class="b">${esc(r.driver)}</td>
+        <td>${esc(r.customer)}</td>
+        <td class="num b">${rp(r.nominal)}</td>
+      </tr>`).join("");
+
+  // ── Tabel 5: SJ EKSTERNAL (BARU) ──
+  const baris5 = d.tabel5?.map((r, i) => `
+      <tr>
+        <td class="c">${i + 1}</td>
+        <td class="c">${esc(r.tanggal)}</td>
+        <td class="mono c">${esc(r.nomorSj)}</td>
+        <td>${esc(r.pengirim)}</td>
+        <td class="b">${esc(r.customer)}</td>
+        <td>${esc(r.keterangan)}</td>
+      </tr>`).join("");
+
+  const kosong = (colspan: number) => `<tr><td colspan="${colspan}" class="c muted" style="padding:14px">Tidak ada data pada periode/filter ini.</td></tr>`;
 
   return `<!DOCTYPE html>
 <html lang="id">
@@ -117,7 +119,6 @@ export function renderLaporanOperasionalHtml(d: LaporanOperasionalDTO): string {
   h3.judul-tabel { margin: 16px 0 6px; font-size: 11px; letter-spacing: 0.4px;
                    color: #065f46; border-left: 4px solid #059669; padding-left: 7px; page-break-before: auto; }
   
-  /* Supaya tabel rute yang panjang bisa pindah halaman dengan rapi */
   .page-break-before { page-break-before: always; margin-top: 20px; }
 
   table.grid { width: 100%; border-collapse: collapse; }
@@ -128,7 +129,6 @@ export function renderLaporanOperasionalHtml(d: LaporanOperasionalDTO): string {
          line-height: 1.35; margin-top: 3px; text-align: left;
          white-space: normal; word-break: break-word; }
 
-  /* Header hijau ala spreadsheet */
   table.grid thead th { background: #059669; color: #fff; font-size: 9px;
                         letter-spacing: 0.3px; text-align: center; }
   table.grid tbody tr:nth-child(even) td { background: #f0fdf4; }
@@ -211,6 +211,40 @@ export function renderLaporanOperasionalHtml(d: LaporanOperasionalDTO): string {
       ${baris3 || kosong(6)}
     </tbody>
   </table>
+
+  <h3 class="judul-tabel page-break-before">TABEL 4 — HISTORI PARKIR CUSTOMER</h3>
+  <table class="grid">
+    <thead>
+      <tr>
+        <th style="width:26px">NO</th>
+        <th style="width:70px">TANGGAL</th>
+        <th style="width:110px">DRIVER</th>
+        <th>CUSTOMER (Titik Drop)</th>
+        <th style="width:100px">NOMINAL PARKIR</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${baris4 || kosong(5)}
+    </tbody>
+  </table>
+
+  <h3 class="judul-tabel page-break-before">TABEL 5 — REKAP SURAT JALAN EKSTERNAL</h3>
+  <table class="grid">
+    <thead>
+      <tr>
+        <th style="width:26px">NO</th>
+        <th style="width:70px">TANGGAL</th>
+        <th style="width:100px">NO. SJ</th>
+        <th style="width:120px">PENGIRIM</th>
+        <th>CUSTOMER</th>
+        <th>KETERANGAN</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${baris5 || kosong(6)}
+    </tbody>
+  </table>
+
   <div class="ttd">
     <div class="ttd-box">
       <div>Mengetahui / Menyetujui,</div>
@@ -219,8 +253,8 @@ export function renderLaporanOperasionalHtml(d: LaporanOperasionalDTO): string {
   </div>
 
   <div class="footer">
-    SATPAM &amp; GUDANG = uang drop (komitmen toko) [cite: 8] · JENIS BBM = produk yang tercatat
-    saat pembelian oleh driver [cite: 8] · hanya trip berstatus SELESAI yang direkap [cite: 8] ·
+    SATPAM &amp; GUDANG = uang drop (komitmen toko) · JENIS BBM = produk yang tercatat
+    saat pembelian oleh driver · hanya trip berstatus SELESAI yang direkap ·
     Dicetak oleh Sistem Operasional ${esc(PERUSAHAAN.nama)}
   </div>
 </body>
