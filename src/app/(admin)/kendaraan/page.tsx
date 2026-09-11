@@ -1,7 +1,7 @@
 import { getKendaraanList } from "@/modules/kendaraan/queries";
 import { KendaraanTable } from "@/modules/kendaraan/components/kendaraan-table";
 
-export const dynamic = "force-dynamic"; // alert H-14 & umur = derived state, harus segar
+export const dynamic = "force-dynamic";
 
 export default async function KendaraanPage() {
   const data = await getKendaraanList();

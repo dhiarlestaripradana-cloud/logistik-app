@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Plus, Pencil } from "lucide-react";
+import { Plus, Pencil, Printer } from "lucide-react"; // <-- Nambah Printer di sini
 import { DataTable } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -121,12 +121,24 @@ export function KendaraanTable({ data }: { data: KendaraanDTO[] }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
+      {/* Container Tombol Flexbox */}
+      <div className="flex justify-end gap-3">
+        {/* Tombol Cetak PDF */}
+        <Button
+          variant="outline"
+          onClick={() => window.open("/api/pdf/laporan-kendaraan", "_blank")}
+          className="flex items-center gap-2"
+        >
+          <Printer size={16} /> Status Armada
+        </Button>
+
+        {/* Tombol Tambah Kendaraan */}
         <Button
           onClick={() => {
             setEditing(null);
             setFormOpen(true);
           }}
+          className="flex items-center gap-2"
         >
           <Plus size={16} /> Tambah Kendaraan
         </Button>
