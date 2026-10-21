@@ -2,10 +2,6 @@ import { formatRupiah, formatTanggalID } from "@/lib/utils/date";
 import { PERUSAHAAN } from "@/modules/perjalanan/pdf/template";
 import type { BukuKasDTO } from "../queries";
 
-// Cetakan resmi Buku Kas Umum (Blueprint 5.3.1 + Revisi Final #3):
-// pembukuan standar — Saldo Awal, Debit/Kredit per baris, running balance,
-// Total Masuk/Keluar, Saldo Akhir, blok tanda tangan.
-
 const esc = (s: string | null | undefined) =>
   (s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -44,7 +40,7 @@ export function renderBukuKasHtml(d: BukuKasDTO): string {
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body { font-family: Arial, Helvetica, sans-serif; font-size: 9.5px; color: #111; padding: 24px 28px; }
-  .b { font-weight: bold; } .c { text-align: center; }
+  .b { font-weight: bold; } .c { text-align: center; } .r { text-align: right; }
   .xs { font-size: 9px; } .muted { color: #666; }
   .mono { font-family: 'Courier New', monospace; }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -59,10 +55,13 @@ export function renderBukuKasHtml(d: BukuKasDTO): string {
 
   table.kas { width: 100%; border-collapse: collapse; margin-top: 12px; }
   table.kas th, table.kas td { border: 1px solid #444; padding: 4px 5px; vertical-align: top; }
+  table.kas thead { display: table-header-group; }
+  table.kas tfoot { display: table-row-group; } /* FIX: Jangan ulangi total di setiap halaman */
   table.kas th { background: #efefef; font-size: 9.5px; letter-spacing: 0.3px; }
   table.kas tr { page-break-inside: avoid; }
   tr.saldo-awal td { background: #f8fafc; font-style: italic; }
-  tfoot td { background: #efefef; font-weight: bold; }
+  tr.sub-rekap td { background: #fafafa; font-size: 9px; color: #444; }
+  tr.total-bersih td { background: #efefef; font-weight: bold; border-top: 2px solid #111; }
 
   .ttd { display: flex; justify-content: space-between; margin-top: 26px; page-break-inside: avoid; }
   .ttd-box { width: 200px; text-align: center; font-size: 10px; }
@@ -106,8 +105,20 @@ export function renderBukuKasHtml(d: BukuKasDTO): string {
       ${baris || `<tr><td colspan="9" class="c muted" style="padding:14px">Tidak ada transaksi pada periode ini.</td></tr>`}
     </tbody>
     <tfoot>
-      <tr>
-        <td colspan="6" class="c">TOTAL PERIODE &amp; SALDO AKHIR</td>
+      <tr class="sub-rekap">
+        <td colspan="6" class="r">Total Mutasi Fisik Kas (Termasuk Putaran Kasbon Trip)</td>
+        <td class="num">${formatRupiah(d.totalMasukKotor)}</td>
+        <td class="num">${formatRupiah(d.totalKeluarKotor)}</td>
+        <td class="num">—</td>
+      </tr>
+      <tr class="sub-rekap">
+        <td colspan="6" class="r">Dikurangi: Pengembalian Sisa Uang Jalan dari Driver</td>
+        <td class="num">(${formatRupiah(d.totalPengembalianTrip)})</td>
+        <td class="num">(${formatRupiah(d.totalPengembalianTrip)})</td>
+        <td class="num">—</td>
+      </tr>
+      <tr class="total-bersih">
+        <td colspan="6" class="c">REALISASI BERSIH PERIODE &amp; SALDO AKHIR</td>
         <td class="num hijau">${formatRupiah(d.totalMasuk)}</td>
         <td class="num merah">${formatRupiah(d.totalKeluar)}</td>
         <td class="num">${formatRupiah(d.saldoAkhir)}</td>
@@ -128,7 +139,7 @@ export function renderBukuKasHtml(d: BukuKasDTO): string {
 
   <div class="footer">
     Ledger append-only — koreksi dicatat sebagai jurnal balik, bukan penghapusan ·
-    ${d.rows.length} transaksi · Dicetak oleh Sistem Operasional ${esc(PERUSAHAAN.nama)}
+    ${d.rows.length} transaksi aktif · Dicetak oleh Sistem Operasional ${esc(PERUSAHAAN.nama)}
   </div>
 </body>
 </html>`;
