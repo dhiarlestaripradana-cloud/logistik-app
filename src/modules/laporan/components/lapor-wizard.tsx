@@ -93,21 +93,42 @@ export function LaporWizard({
   // ---- Muat draft offline saat halaman dibuka ----
   useEffect(() => {
     (async () => {
-      const tersimpan = await ambilDraft<Draft>(tugas.id);
-      if (tersimpan) {
-        // Draft dari versi sebelum Master BBM tidak punya `bbmId` —
-        // normalkan agar input tetap controlled; driver tinggal memilih
-        // jenis BBM-nya dan liter langsung terhitung ulang.
-        const bbm = (tersimpan.bbm ?? []).map((b) => ({
-          bbmId: b.bbmId ?? "",
-          nominal: b.nominal ?? "",
-          liter: b.liter ?? "",
-          foto: b.foto ?? null,
-        }));
-        setDraft({ ...DRAFT_KOSONG, ...tersimpan, bbm });
-        setDraftDipulihkan(true);
+      try {
+        const tersimpan = await ambilDraft<Draft>(tugas.id);
+        if (tersimpan && typeof tersimpan === "object") {
+          const isValidBlob = (v: unknown): v is Blob =>
+            typeof Blob !== "undefined" && v instanceof Blob && v.size > 0;
+
+          const bbm = Array.isArray(tersimpan.bbm)
+            ? tersimpan.bbm.map((b) => ({
+                bbmId: b?.bbmId ?? "",
+                nominal: b?.nominal ?? "",
+                liter: b?.liter ?? "",
+                foto: isValidBlob(b?.foto) ? b.foto : null,
+              }))
+            : [];
+          setDraft({
+            ...DRAFT_KOSONG,
+            ...tersimpan,
+            parkir:
+              tersimpan.parkir && typeof tersimpan.parkir === "object"
+                ? tersimpan.parkir
+                : {},
+            bbm,
+            steamFoto: isValidBlob(tersimpan.steamFoto)
+              ? tersimpan.steamFoto
+              : null,
+            servisFoto: isValidBlob(tersimpan.servisFoto)
+              ? tersimpan.servisFoto
+              : null,
+          });
+          setDraftDipulihkan(true);
+        }
+      } catch {
+        // Jika draft IndexedDB korup di HP, abaikan dan mulai dari draft bersih
+      } finally {
+        setSiap(true);
       }
-      setSiap(true);
     })();
   }, [tugas.id]);
 
@@ -134,7 +155,14 @@ export function LaporWizard({
       num(draft.servisNominal) + num(draft.lainnyaNominal)
     );
   }, [draft]);
-  const selisih = tugas.uangJalan - totalBiaya;
+  const uangDropBatal = useMemo(
+    () =>
+      tugas.tujuan
+        .filter((t) => t.statusDrop !== "TERKIRIM")
+        .reduce((s, t) => s + t.uangSatpam + t.uangGudang, 0),
+    [tugas.tujuan]
+  );
+  const selisih = tugas.uangJalan + uangDropBatal - totalBiaya;
 
   // ---- Validasi per langkah (pesan jelas, sesuai spec) ----
   const validasiLangkah = (s: number): string | null => {
@@ -183,55 +211,116 @@ export function LaporWizard({
   // ---- Kirim laporan ----
   const kirim = () =>
     startTransition(async () => {
-      for (let s = 0; s <= 2; s++) {
-        const pesan = validasiLangkah(s);
-        if (pesan) {
-          setError(pesan);
-          ubah({ step: s });
+      try {
+        for (let s = 0; s <= 2; s++) {
+          const pesan = validasiLangkah(s);
+          if (pesan) {
+            setError(pesan);
+            ubah({ step: s });
+            return;
+          }
+        }
+
+        const blobKeFileAman = async (
+          blob: Blob,
+          filename: string
+        ): Promise<File> => {
+          const buf = await blob.arrayBuffer();
+          return new File([buf], filename, {
+            type: blob.type || "image/jpeg",
+          });
+        };
+
+        const fd = new FormData();
+        fd.set("tripId", tugas.id);
+        fd.set("kmAkhir", draft.kmAkhir);
+        fd.set("pakOgah", draft.pakOgah || "0");
+        fd.set(
+          "bbmMeta",
+          JSON.stringify(
+            draft.bbm.map((b) => ({
+              bbmId: b.bbmId,
+              nominal: b.nominal,
+              liter: b.liter,
+            }))
+          )
+        );
+        for (let i = 0; i < draft.bbm.length; i++) {
+          const b = draft.bbm[i];
+          if (b.foto) {
+            try {
+              fd.set(
+                `bbmFoto_${i}`,
+                await blobKeFileAman(b.foto, `bbm-${i}.jpg`)
+              );
+            } catch {
+              setError(
+                `Foto struk BBM #${i + 1} gagal dibaca dari memori HP. Silakan hapus lalu ambil ulang fotonya.`
+              );
+              ubah({ step: 1 });
+              return;
+            }
+          }
+        }
+        fd.set(
+          "parkirMeta",
+          JSON.stringify(
+            Object.entries(draft.parkir).map(
+              ([tujuanPerjalananId, nominal]) => ({
+                tujuanPerjalananId,
+                nominal: nominal || "0",
+              })
+            )
+          )
+        );
+        fd.set("steamNominal", draft.steamNominal || "0");
+        if (draft.steamFoto) {
+          try {
+            fd.set(
+              "steamFoto",
+              await blobKeFileAman(draft.steamFoto, "steam.jpg")
+            );
+          } catch {
+            setError(
+              "Foto bukti Steam gagal dibaca dari memori HP. Silakan ambil ulang fotonya."
+            );
+            ubah({ step: 2 });
+            return;
+          }
+        }
+        fd.set("servisNominal", draft.servisNominal || "0");
+        fd.set("servisKeterangan", draft.servisKeterangan);
+        if (draft.servisFoto) {
+          try {
+            fd.set(
+              "servisFoto",
+              await blobKeFileAman(draft.servisFoto, "servis.jpg")
+            );
+          } catch {
+            setError(
+              "Foto nota Servis gagal dibaca dari memori HP. Silakan ambil ulang fotonya."
+            );
+            ubah({ step: 2 });
+            return;
+          }
+        }
+        fd.set("lainnyaNominal", draft.lainnyaNominal || "0");
+        fd.set("lainnyaKeterangan", draft.lainnyaKeterangan);
+        fd.set("catatan", draft.catatan);
+
+        const res = await submitLaporan(null, fd);
+        if (res?.error) {
+          setError(res.error);
           return;
         }
+        await hapusDraft(tugas.id); // sukses → draft offline dibersihkan
+        window.location.replace("/tugas?terkirim=1");
+      } catch (err) {
+        console.error("[LaporWizard] Gagal mengirim laporan:", err);
+        setError(
+          "Koneksi terputus saat mengirim laporan. Draft Anda tetap aman — silakan tekan Kirim Laporan lagi."
+        );
       }
-
-      const fd = new FormData();
-      fd.set("tripId", tugas.id);
-      fd.set("kmAkhir", draft.kmAkhir);
-      fd.set("pakOgah", draft.pakOgah || "0");
-      fd.set(
-        "bbmMeta",
-        JSON.stringify(
-          draft.bbm.map((b) => ({ bbmId: b.bbmId, nominal: b.nominal, liter: b.liter }))
-        )
-      );
-      draft.bbm.forEach((b, i) => {
-        if (b.foto) fd.set(`bbmFoto_${i}`, new File([b.foto], `bbm-${i}.jpg`, { type: "image/jpeg" }));
-      });
-      fd.set(
-        "parkirMeta",
-        JSON.stringify(
-          Object.entries(draft.parkir).map(([tujuanPerjalananId, nominal]) => ({
-            tujuanPerjalananId,
-            nominal: nominal || "0",
-          }))
-        )
-      );
-      fd.set("steamNominal", draft.steamNominal || "0");
-      if (draft.steamFoto)
-        fd.set("steamFoto", new File([draft.steamFoto], "steam.jpg", { type: "image/jpeg" }));
-      fd.set("servisNominal", draft.servisNominal || "0");
-      fd.set("servisKeterangan", draft.servisKeterangan);
-      if (draft.servisFoto)
-        fd.set("servisFoto", new File([draft.servisFoto], "servis.jpg", { type: "image/jpeg" }));
-      fd.set("lainnyaNominal", draft.lainnyaNominal || "0");
-      fd.set("lainnyaKeterangan", draft.lainnyaKeterangan);
-      fd.set("catatan", draft.catatan);
-
-      const res = await submitLaporan(null, fd);
-      if (res?.error) {
-        setError(res.error);
-        return;
-      }
-      await hapusDraft(tugas.id); // sukses → draft offline dibersihkan
-      router.push("/tugas?terkirim=1");
     });
 
   if (!siap) {

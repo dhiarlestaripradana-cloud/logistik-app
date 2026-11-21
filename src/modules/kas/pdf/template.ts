@@ -1,9 +1,7 @@
+import { escapeHtml as esc } from "@/lib/pdf";
 import { formatRupiah, formatTanggalID } from "@/lib/utils/date";
 import { PERUSAHAAN } from "@/modules/perjalanan/pdf/template";
 import type { BukuKasDTO } from "../queries";
-
-const esc = (s: string | null | undefined) =>
-  (s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 const sumberLabel: Record<string, string> = {
   MANUAL: "Manual",

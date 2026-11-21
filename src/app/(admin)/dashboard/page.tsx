@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { Truck, Store, Users, Wallet, AlertTriangle, FileText, Hourglass } from "lucide-react";
 import { prisma } from "@/lib/db";
+import { BATAS_SERVIS_KM } from "@/lib/utils/armada";
 import { formatRupiah } from "@/lib/utils/date";
 import { getKendaraanList } from "@/modules/kendaraan/queries";
+import { getDriverList } from "@/modules/driver/queries";
 import { getSaldoKas } from "@/modules/kas/queries";
 import { getDanaPending, getTripAktifCount } from "@/modules/perjalanan/queries";
 import { getAntrianVerifikasi } from "@/modules/verifikasi/queries";
@@ -11,9 +13,10 @@ import { Badge } from "@/components/ui/badge";
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const [kendaraan, saldo, danaPending, tripAktif, customerCount, driverCount, antrianVerif] =
+  const [kendaraan, drivers, saldo, danaPending, tripAktif, customerCount, driverCount, antrianVerif] =
     await Promise.all([
       getKendaraanList(),
+      getDriverList(),
       getSaldoKas(),
       getDanaPending(),
       getTripAktifCount(),
@@ -26,18 +29,18 @@ export default async function DashboardPage() {
   // → admin tidak akan over-commit uang jalan melebihi uang riil di laci.
   const kasEfektif = saldo - danaPending;
 
-  // Panel alert: kumpulkan semua dokumen yang tidak HIJAU (Blueprint 5.1)
-  const alerts = kendaraan
+  // Panel alert: kumpulkan semua dokumen Kendaraan (Pajak STNK, KIR, Servis) & SIM Driver yang tidak HIJAU (sisa ≤ 30 hari / terlambat)
+  const alertsKendaraan = kendaraan
     .filter((k) => k.status !== "NONAKTIF")
     .flatMap((k) => [
-      { plat: k.nomorPolisi, jenis: "Pajak STNK", alert: k.pajakAlert },
+      { plat: k.nomorPolisi, jenis: `Pajak STNK (s/d ${k.pajakBerlakuSampai})`, alert: k.pajakAlert },
       // Armada tanpa KIR (kirAlert null) tidak menghasilkan alert KIR
-      ...(k.kirAlert ? [{ plat: k.nomorPolisi, jenis: "KIR", alert: k.kirAlert }] : []),
-      ...(k.sisaKmServis <= 100
+      ...(k.kirAlert ? [{ plat: k.nomorPolisi, jenis: `KIR (s/d ${k.kirBerlakuSampai})`, alert: k.kirAlert }] : []),
+      ...(k.sisaKmServis <= BATAS_SERVIS_KM
         ? [
             {
               plat: k.nomorPolisi,
-              jenis: "Servis",
+              jenis: "Servis Armada",
               alert: {
                 level: "MERAH" as const,
                 label: `Sisa ${k.sisaKmServis.toLocaleString("id-ID")} KM`,
@@ -46,7 +49,19 @@ export default async function DashboardPage() {
             },
           ]
         : []),
-    ])
+    ]);
+
+  const alertsSimDriver = drivers
+    .filter((d) => d.isActive)
+    .flatMap((d) =>
+      d.sims.map((s) => ({
+        plat: `Driver: ${d.nama}`,
+        jenis: `SIM ${s.jenisSim.replaceAll("_", " ")} (${s.noSim}) · s/d ${s.masaBerlakuSim}`,
+        alert: s.alert,
+      }))
+    );
+
+  const alerts = [...alertsKendaraan, ...alertsSimDriver]
     .filter((a) => a.alert.level !== "HIJAU")
     .sort((a, b) => a.alert.sisaHari - b.alert.sisaHari);
 
@@ -132,11 +147,11 @@ export default async function DashboardPage() {
       <div className="rounded-xl border border-slate-200 bg-white">
         <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-4">
           <AlertTriangle size={17} className="text-amber-500" />
-          <h2 className="font-semibold text-slate-900">Panel Alert Dokumen &amp; Servis</h2>
+          <h2 className="font-semibold text-slate-900">Panel Alert Dokumen (SIM Driver, Pajak STNK, KIR &amp; Servis — H-30)</h2>
         </div>
         {alerts.length === 0 ? (
           <p className="px-5 py-8 text-center text-sm text-slate-400">
-            ✅ Tidak ada alert. Semua dokumen armada aman (di atas H-14).
+            ✅ Tidak ada alert. Semua SIM driver &amp; dokumen armada aman (di atas 30 hari).
           </p>
         ) : (
           <ul className="divide-y divide-slate-100">

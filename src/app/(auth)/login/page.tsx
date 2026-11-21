@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { loginAction, type LoginState } from "@/modules/auth/actions";
 
 export default function LoginPage() {
@@ -9,6 +9,12 @@ export default function LoginPage() {
     loginAction,
     null
   );
+
+  useEffect(() => {
+    if (state?.success && state.redirectTo) {
+      window.location.replace(state.redirectTo);
+    }
+  }, [state]);
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4">
@@ -82,10 +88,10 @@ export default function LoginPage() {
           <button
             suppressHydrationWarning
             type="submit"
-            disabled={pending}
+            disabled={pending || Boolean(state?.success)}
             className="w-full rounded-lg bg-slate-900 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:opacity-60"
           >
-            {pending ? "Memproses..." : "Masuk"}
+            {pending || state?.success ? "Memproses..." : "Masuk"}
           </button>
         </form>
       </div>

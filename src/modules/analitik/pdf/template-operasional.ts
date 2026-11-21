@@ -1,3 +1,4 @@
+import { escapeHtml as esc } from "@/lib/pdf";
 import { formatRupiah } from "@/lib/utils/date";
 import { PERUSAHAAN } from "@/modules/perjalanan/pdf/template";
 import type { LaporanOperasionalDTO } from "../queries";
@@ -7,7 +8,6 @@ import type { LaporanOperasionalDTO } from "../queries";
 //  Header tabel hijau, border solid — meniru tampilan Excel.
 // =====================================================================
 
-const esc = (s: string | null | undefined) => (s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const rp = (n: number) => (n > 0 ? formatRupiah(n) : "-");
 const ket = (list: string[]) => list.length ? `<div class="ket">(${esc(list.join(" ; "))})</div>` : "";
 

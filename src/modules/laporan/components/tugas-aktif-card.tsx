@@ -16,15 +16,19 @@ export function TugasAktifCard({ tugas }: { tugas: TugasAktifDTO }) {
 
   const jalankan = (fn: () => Promise<{ error?: string } | null>) =>
     startTransition(async () => {
-      const res = await fn();
-      if (res?.error) {
-        window.alert(res.error);
-        return;
+      try {
+        const res = await fn();
+        if (res?.error) {
+          window.alert(res.error);
+          return;
+        }
+        // FIX UI BENGONG (stale client cache): paksa refetch RSC seketika —
+        // status DITUGASKAN→BERJALAN / centang drop langsung tampil
+        // tanpa harus pindah tab (revisi UAT #2.1).
+        router.refresh();
+      } catch {
+        window.alert("Koneksi terganggu. Silakan coba lagi.");
       }
-      // FIX UI BENGONG (stale client cache): paksa refetch RSC seketika —
-      // status DITUGASKAN→BERJALAN / centang drop langsung tampil
-      // tanpa harus pindah tab (revisi UAT #2.1).
-      router.refresh();
     });
 
   return (

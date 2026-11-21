@@ -3,8 +3,13 @@ import { PerjalananTable } from "@/modules/perjalanan/components/perjalanan-tabl
 
 export const dynamic = "force-dynamic";
 
-export default async function PerjalananPage() {
-  const data = await getPerjalananList();
+export default async function PerjalananPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
+  const sp = await searchParams;
+  const data = await getPerjalananList(sp.q);
 
   return (
     <div className="space-y-2">

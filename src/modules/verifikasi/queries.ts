@@ -1,12 +1,70 @@
 import dayjs from "dayjs";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { TZ_WIB, formatTanggalID } from "@/lib/utils/date";
+import { evaluasiEfisiensiBbm } from "@/lib/utils/armada";
+import { formatTanggalID, formatWaktuWIB, toMoney, TZ_WIB } from "@/lib/utils/date";
+
+// =====================================================================
+//  PURE HELPER: Kalkulasi Rekonsiliasi Kas Trip (Single Source of Truth)
+//  Dipakai bersama oleh getDetailVerifikasi (UI review) & setujuiSettlement
+//  (eksekusi transaksi database) agar angka di layar 100% identik dengan
+//  mutasi yang dicatat ke Buku Kas.
+// =====================================================================
+export interface HasilRekonsiliasiTrip {
+  uangJalan: number;
+  komitmenDibawa: number;
+  komitmenTerkirim: number;
+  totalBiayaDriver: number;
+  totalTunaiDibawa: number;
+  totalRealisasi: number;
+  selisih: number;
+}
+
+export function hitungRekonsiliasiTrip(
+  uangJalanInput: Prisma.Decimal | number,
+  tujuanList: Array<{
+    uangSatpam: Prisma.Decimal | number;
+    uangGudang: Prisma.Decimal | number;
+    statusDrop: string;
+  }>,
+  biayaList: Array<{ nominal: Prisma.Decimal | number }>
+): HasilRekonsiliasiTrip {
+  const uangJalan = toMoney(uangJalanInput);
+
+  // Uang satpam & gudang yang dibawa dari kantor (seluruh rute awal)
+  const komitmenDibawa = toMoney(
+    tujuanList.reduce((acc, t) => acc + Number(t.uangSatpam) + Number(t.uangGudang), 0)
+  );
+
+  // Uang satpam & gudang yang sah terpakai HANYA untuk tujuan yang TERKIRIM
+  const komitmenTerkirim = toMoney(
+    tujuanList
+      .filter((t) => t.statusDrop === "TERKIRIM")
+      .reduce((acc, t) => acc + Number(t.uangSatpam) + Number(t.uangGudang), 0)
+  );
+
+  const totalBiayaDriver = toMoney(
+    biayaList.reduce((acc, b) => acc + Number(b.nominal), 0)
+  );
+
+  const totalTunaiDibawa = toMoney(uangJalan + komitmenDibawa);
+  const totalRealisasi = toMoney(totalBiayaDriver + komitmenTerkirim);
+  const selisih = toMoney(totalTunaiDibawa - totalRealisasi);
+
+  return {
+    uangJalan,
+    komitmenDibawa,
+    komitmenTerkirim,
+    totalBiayaDriver,
+    totalTunaiDibawa,
+    totalRealisasi,
+    selisih,
+  };
+}
 
 // =====================================================================
 //  Queries Verifikasi (Blueprint 5.1 "Halaman Verifikasi" + 4.4 + 4.5)
 // =====================================================================
-
-const toMoney = (n: unknown) => Number(n);
 
 export type AntrianVerifikasiDTO = {
   id: string;
@@ -37,7 +95,7 @@ export async function getAntrianVerifikasi(): Promise<AntrianVerifikasiDTO[]> {
     kendaraan: p.kendaraan.nomorPolisi,
     tanggalBerangkat: formatTanggalID(p.tanggalBerangkat),
     submittedAt: p.laporan?.submittedAt
-      ? dayjs(p.laporan.submittedAt).tz(TZ_WIB).format("D MMM YYYY · HH.mm")
+      ? formatWaktuWIB(p.laporan.submittedAt)
       : "—",
     uangJalan: toMoney(p.uangJalan),
     totalBiayaDriver: toMoney(p.laporan?.totalBiayaDriver ?? 0),
@@ -70,7 +128,7 @@ export type DetailVerifikasiDTO = {
   kmAkhir: number;
   kmTempuh: number;
   totalLiter: number;
-  rasioKmPerLiter: number | null; // null jika liter 0
+  rasioKmPerLiter: number | null;
   anomaliBbm: boolean;
   // Komitmen per drop (sisi kasbon)
   tujuan: Array<{
@@ -81,14 +139,15 @@ export type DetailVerifikasiDTO = {
     uangGudang: number;
     statusDrop: string;
   }>;
-  totalKomitmen: number;
+  totalKomitmen: number;         // Komitmen dibawa dari kantor (semua titik)
+  komitmenTerkirim: number;      // Komitmen sah terpakai (hanya titik TERKIRIM)
   // Realisasi driver (sisi laporan)
   biaya: BiayaRowDTO[];
   totalBiayaDriver: number;
   perKategori: Array<{ kategori: string; total: number }>;
   // Rekonsiliasi (Blueprint 4.5)
   uangJalan: number;
-  totalTunai: number; // uangJalan + komitmen drop (Opsi B)
+  totalTunai: number;
   totalRealisasi: number;
   selisih: number;
 };
@@ -120,21 +179,19 @@ export async function getDetailVerifikasi(
       : null,
   }));
 
-  const totalBiayaDriver = biaya.reduce((s, b) => s + b.nominal, 0);
-  const totalKomitmen = p.tujuan.reduce(
-    (s, t) => s + toMoney(t.uangSatpam) + toMoney(t.uangGudang),
-    0
-  );
-  const totalRealisasi = totalKomitmen + totalBiayaDriver;
+  // Gunakan pure helper yang SAMA PERSIS dengan setujuiSettlement
+  const rekon = hitungRekonsiliasiTrip(p.uangJalan, p.tujuan, p.laporan.biaya);
 
   const kmTempuh = p.kmAkhir - p.kmAwal;
   const totalLiter = biaya
     .filter((b) => b.kategori === "BBM")
     .reduce((s, b) => s + (b.liter ?? 0), 0);
-  const rasio = totalLiter > 0 ? kmTempuh / totalLiter : null;
   const standar = Number(p.kendaraan.standarKmPerLiter);
-  // Blueprint 4.4: rasio < 80% standar → indikasi mesin bermasalah / kecurangan BBM
-  const anomaliBbm = rasio !== null && standar > 0 && rasio < standar * 0.8;
+  const { rasio, anomali: anomaliBbm } = evaluasiEfisiensiBbm(
+    kmTempuh,
+    totalLiter,
+    standar
+  );
 
   const perKategoriMap = new Map<string, number>();
   for (const b of biaya) {
@@ -168,17 +225,17 @@ export async function getDetailVerifikasi(
       uangGudang: toMoney(t.uangGudang),
       statusDrop: t.statusDrop,
     })),
-    totalKomitmen,
+    totalKomitmen: rekon.komitmenDibawa,
+    komitmenTerkirim: rekon.komitmenTerkirim,
     biaya,
-    totalBiayaDriver,
+    totalBiayaDriver: rekon.totalBiayaDriver,
     perKategori: [...perKategoriMap.entries()].map(([kategori, total]) => ({
       kategori,
       total,
     })),
-    uangJalan: toMoney(p.uangJalan),
-    // Opsi B: total tunai = uang jalan + uang drop; selisih dari total tunai.
-    totalTunai: toMoney(Number(p.uangJalan) + totalKomitmen),
-    totalRealisasi,
-    selisih: toMoney(Number(p.uangJalan) + totalKomitmen - totalRealisasi),
+    uangJalan: rekon.uangJalan,
+    totalTunai: rekon.totalTunaiDibawa,
+    totalRealisasi: rekon.totalRealisasi,
+    selisih: rekon.selisih,
   };
 }

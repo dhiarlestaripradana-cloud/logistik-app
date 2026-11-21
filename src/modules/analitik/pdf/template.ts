@@ -1,3 +1,4 @@
+import { escapeHtml as esc } from "@/lib/pdf";
 import { formatRupiah } from "@/lib/utils/date";
 import { PERUSAHAAN } from "@/modules/perjalanan/pdf/template";
 import type { AnalitikDTO } from "../queries";
@@ -5,8 +6,6 @@ import type { AnalitikDTO } from "../queries";
 // Laporan Audit Driver & Armada (Blueprint 5.3.3) — A4 landscape.
 // Dipakai /print/laporan-audit (preview) dan /api/pdf/laporan-audit (PDF).
 
-const esc = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const rp = (n: number) => formatRupiah(n).replace("Rp ", "");
 
 export function renderLaporanAuditHtml(

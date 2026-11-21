@@ -7,7 +7,10 @@ import { DataTable } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
+import { BATAS_PERINGATAN_SERVIS_KM, BATAS_SERVIS_KM } from "@/lib/utils/armada";
+import { matchTokens } from "@/lib/utils/search";
 import { toggleKendaraanAktif } from "../actions";
+import { JENIS_KENDARAAN_LABEL } from "../schema";
 import type { KendaraanDTO } from "../queries";
 import { KendaraanForm } from "./kendaraan-form";
 
@@ -25,11 +28,18 @@ export function KendaraanTable({ data }: { data: KendaraanDTO[] }) {
 
   const columns: ColumnDef<KendaraanDTO, unknown>[] = [
     {
-      accessorKey: "nomorPolisi",
+      id: "nomorPolisi",
+      accessorFn: (r) =>
+        `${r.nomorPolisi} ${r.merk} ${r.tipe} ${r.tahun} ${JENIS_KENDARAAN_LABEL[r.jenisKendaraan]}`,
       header: "No. Polisi",
       cell: ({ row }) => (
         <div>
-          <div className="font-semibold text-slate-900">{row.original.nomorPolisi}</div>
+          <div className="flex items-center gap-1.5">
+            <span className="font-semibold text-slate-900">{row.original.nomorPolisi}</span>
+            {row.original.jenisKendaraan === "SEPEDA_MOTOR" && (
+              <Badge level="BIRU">Motor</Badge>
+            )}
+          </div>
           <div className="text-xs text-slate-500">
             {row.original.merk} {row.original.tipe} · {row.original.tahun}
           </div>
@@ -48,7 +58,7 @@ export function KendaraanTable({ data }: { data: KendaraanDTO[] }) {
       cell: ({ row }) => (
         <div>
           <div>{row.original.odometerSaatIni.toLocaleString("id-ID")} KM</div>
-          <div className={`text-xs ${row.original.sisaKmServis <= 100 ? "font-semibold text-red-600" : row.original.sisaKmServis <= 500 ? "text-amber-600" : "text-slate-400"}`}>
+          <div className={`text-xs ${row.original.sisaKmServis <= BATAS_SERVIS_KM ? "font-semibold text-red-600" : row.original.sisaKmServis <= BATAS_PERINGATAN_SERVIS_KM ? "text-amber-600" : "text-slate-400"}`}>
             Sisa servis: {row.original.sisaKmServis.toLocaleString("id-ID")} KM
           </div>
         </div>
@@ -144,7 +154,35 @@ export function KendaraanTable({ data }: { data: KendaraanDTO[] }) {
         </Button>
       </div>
 
-      <DataTable columns={columns} data={data} searchPlaceholder="Cari plat, merk, tipe..." />
+      <DataTable
+        columns={columns}
+        data={data}
+        searchPlaceholder="Cari plat, merk, tipe, tahun, BBM..."
+        globalFilterFn={(row, _columnId, filterValue) => {
+          const raw = String(filterValue ?? "").trim();
+          if (!raw) return true;
+          const k = row.original;
+          const statusLabel = statusBadge[k.status]?.label ?? k.status;
+          const haystack = [
+            k.nomorPolisi,
+            k.merk,
+            k.tipe,
+            JENIS_KENDARAAN_LABEL[k.jenisKendaraan],
+            k.jenisKendaraan === "SEPEDA_MOTOR" ? "motor" : "mobil truk",
+            String(k.tahun),
+            k.jenisBbm,
+            k.status,
+            statusLabel,
+            k.umurLabel,
+            k.pajakBerlakuSampai,
+            k.pajakAlert.label,
+            k.kirBerlakuSampai ?? "",
+            k.kirAlert?.label ?? "Tanpa KIR",
+            k.catatan ?? "",
+          ].join(" ");
+          return matchTokens(raw, haystack);
+        }}
+      />
 
       <KendaraanForm
         open={formOpen}

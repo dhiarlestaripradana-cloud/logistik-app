@@ -4,4 +4,8 @@ node_modules
 .env
 .env*.local
 *.log
+*.tsbuildinfo
+docker-compose.override.yml
+data/uploads
+public/uploads
 README.md

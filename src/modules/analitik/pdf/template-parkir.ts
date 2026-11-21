@@ -1,8 +1,7 @@
+import { escapeHtml as esc } from "@/lib/pdf";
 import { formatRupiah } from "@/lib/utils/date";
 import { PERUSAHAAN } from "@/modules/perjalanan/pdf/template";
 import type { LaporanAuditParkirDTO } from "../queries";
-
-const esc = (s: string | null | undefined) => (s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export function renderLaporanAuditParkirHtml(d: LaporanAuditParkirDTO): string {
   const tabelGrup = d.grup.map(g => `

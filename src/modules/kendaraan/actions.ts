@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth-guard";
 import type { ActionState } from "@/lib/action-state";
+import { statusArmadaBerdasarkanServis } from "@/lib/utils/armada";
 import { kendaraanSchema } from "./schema";
 
 export async function saveKendaraan(
@@ -19,16 +20,51 @@ export async function saveKendaraan(
   const parsed = kendaraanSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.errors[0].message };
 
-  const { id, kirBerlakuSampai, ...rest } = parsed.data;
-  // undefined dari form kosong HARUS jadi null eksplisit — kalau tidak,
-  // Prisma mengabaikan field ini saat update dan KIR lama tak bisa dihapus.
-  const data = { ...rest, kirBerlakuSampai: kirBerlakuSampai ?? null };
+  const { id, kirBerlakuSampai, jenisKendaraan, status: inputStatus, ...rest } =
+    parsed.data;
+  const statusServisOtomatis = statusArmadaBerdasarkanServis(rest);
 
   try {
+    let savedId = id ?? "";
     if (id) {
-      await prisma.kendaraan.update({ where: { id }, data });
+      const lama = await prisma.kendaraan.findUnique({ where: { id } });
+      if (!lama) return { error: "Data kendaraan tidak ditemukan." };
+
+      // Jangan biarkan edit form melepas kunci armada yang sedang DALAM_PERJALANAN.
+      // Jika status operasional normal (TERSEDIA / PERLU_SERVIS), hitung ulang otomatis
+      // dari odometer & KM servis terbaru agar update servis langsung akurat.
+      let statusFinal = inputStatus ?? lama.status;
+      if (lama.status === "DALAM_PERJALANAN") {
+        statusFinal = "DALAM_PERJALANAN";
+      } else if (statusFinal === "TERSEDIA" || statusFinal === "PERLU_SERVIS") {
+        statusFinal = statusServisOtomatis;
+      }
+
+      await prisma.kendaraan.update({
+        where: { id },
+        data: {
+          ...rest,
+          kirBerlakuSampai: kirBerlakuSampai ?? null,
+          status: statusFinal,
+        },
+      });
     } else {
-      await prisma.kendaraan.create({ data });
+      const created = await prisma.kendaraan.create({
+        data: {
+          ...rest,
+          kirBerlakuSampai: kirBerlakuSampai ?? null,
+          status: statusServisOtomatis,
+        },
+      });
+      savedId = created.id;
+    }
+
+    if (savedId) {
+      await prisma.$executeRaw`
+        UPDATE kendaraan
+        SET jenis_kendaraan = ${jenisKendaraan}::"JenisKendaraan"
+        WHERE id = ${savedId}
+      `;
     }
   } catch (e) {
     if ((e as { code?: string })?.code === "P2002") {
@@ -38,6 +74,7 @@ export async function saveKendaraan(
   }
 
   revalidatePath("/kendaraan");
+  revalidatePath("/dashboard");
   return { success: true };
 }
 
@@ -46,10 +83,15 @@ export async function saveKendaraan(
 export async function toggleKendaraanAktif(id: string, _fd: FormData) {
   await requireAdmin();
   const k = await prisma.kendaraan.findUnique({ where: { id } });
-  if (!k) return;
+  if (!k || k.status === "DALAM_PERJALANAN") return;
+
+  const statusBaru =
+    k.status === "NONAKTIF" ? statusArmadaBerdasarkanServis(k) : "NONAKTIF";
+
   await prisma.kendaraan.update({
     where: { id },
-    data: { status: k.status === "NONAKTIF" ? "TERSEDIA" : "NONAKTIF" },
+    data: { status: statusBaru },
   });
   revalidatePath("/kendaraan");
+  revalidatePath("/dashboard");
 }

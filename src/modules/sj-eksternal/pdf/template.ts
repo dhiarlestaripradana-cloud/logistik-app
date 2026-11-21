@@ -1,3 +1,4 @@
+import { escapeHtml as esc } from "@/lib/pdf";
 import { PERUSAHAAN } from "@/modules/perjalanan/pdf/template";
 import { KATEGORI_LABEL } from "../schema";
 import type { SjEksternalDetail } from "../queries";
@@ -9,9 +10,6 @@ import type { SjEksternalDetail } from "../queries";
 //  DTO yang di-render pun memang tidak membawa field uang (lihat queries.ts),
 //  jadi kebocoran angka kasbon mustahil terjadi dari sini.
 // =====================================================================
-
-const esc = (s: string | null | undefined) =>
-  (s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export function renderSjEksternalHtml(d: SjEksternalDetail): string {
   return `<!DOCTYPE html>

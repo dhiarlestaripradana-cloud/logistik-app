@@ -2,68 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { Prisma, type BiayaPerjalanan, type TujuanPerjalanan } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { pesanErrorPrisma } from "@/lib/prisma-error";
 import { requireAdmin } from "@/lib/auth-guard";
 import type { ActionState } from "@/lib/action-state";
-import { generateNomor } from "@/lib/utils/nomor";
+import { statusArmadaBerdasarkanServis } from "@/lib/utils/armada";
+import { formatRupiah, todayDateWIB } from "@/lib/utils/date";
+import { ambilSaldoTerakhirTx, catatMutasiKasTx, KasError } from "@/modules/kas/ledger";
+import { hitungRekonsiliasiTrip } from "./queries";
 
 class VerifError extends Error {}
-
-const toMoney = (n: number): number => Math.round(n * 100) / 100;
-const BATAS_SERVIS_KM = 100;
-
-// =====================================================================
-//  PURE HELPER: Kalkulasi Rekonsiliasi Kas Trip (Single Source of Truth)
-// =====================================================================
-interface HasilRekonsiliasiTrip {
-  uangJalan: number;
-  komitmenDibawa: number;
-  komitmenTerkirim: number;
-  totalBiayaDriver: number;
-  totalTunaiDibawa: number;
-  totalRealisasi: number;
-  selisih: number;
-}
-
-function hitungRekonsiliasiTrip(
-  uangJalanInput: Prisma.Decimal | number,
-  tujuanList: Pick<TujuanPerjalanan, "uangSatpam" | "uangGudang" | "statusDrop">[],
-  biayaList: Pick<BiayaPerjalanan, "nominal">[]
-): HasilRekonsiliasiTrip {
-  const uangJalan = toMoney(Number(uangJalanInput));
-
-  // Uang satpam & gudang yang dibawa dari kantor (seluruh rute awal)
-  const komitmenDibawa = toMoney(
-    tujuanList.reduce((acc, t) => acc + Number(t.uangSatpam) + Number(t.uangGudang), 0)
-  );
-
-  // Uang satpam & gudang yang sah terpakai HANYA untuk tujuan yang TERKIRIM
-  const komitmenTerkirim = toMoney(
-    tujuanList
-      .filter((t) => t.statusDrop === "TERKIRIM")
-      .reduce((acc, t) => acc + Number(t.uangSatpam) + Number(t.uangGudang), 0)
-  );
-
-  const totalBiayaDriver = toMoney(
-    biayaList.reduce((acc, b) => acc + Number(b.nominal), 0)
-  );
-
-  const totalTunaiDibawa = toMoney(uangJalan + komitmenDibawa);
-  const totalRealisasi = toMoney(totalBiayaDriver + komitmenTerkirim);
-  const selisih = toMoney(totalTunaiDibawa - totalRealisasi);
-
-  return {
-    uangJalan,
-    komitmenDibawa,
-    komitmenTerkirim,
-    totalBiayaDriver,
-    totalTunaiDibawa,
-    totalRealisasi,
-    selisih,
-  };
-}
 
 // =====================================================================
 //  ① MINTA REVISI
@@ -90,9 +39,30 @@ export async function mintaRevisi(
     await prisma.$transaction(async (tx) => {
       const trip = await tx.perjalanan.findFirst({
         where: { id: tripId, status: "MENUNGGU_VERIFIKASI" },
-        include: { laporan: { select: { id: true } } },
+        include: {
+          laporan: { select: { id: true } },
+          kendaraan: { select: { id: true, status: true, nomorPolisi: true } },
+          driver: { select: { id: true, nama: true } },
+        },
       });
-      if (!trip?.laporan) throw new VerifError("Laporan tidak ditemukan / sudah diproses.");
+      if (!trip?.laporan)
+        throw new VerifError("Laporan tidak ditemukan / sudah diproses.");
+
+      // Cegah bentrok 2 trip BERJALAN pada driver yang sama (setelah auto-release saat submitLaporan)
+      const tripAktifLainDriver = await tx.perjalanan.findFirst({
+        where: {
+          driverId: trip.driverId,
+          id: { not: tripId },
+          status: { in: ["DITUGASKAN", "BERJALAN"] },
+        },
+        select: { nomorSj: true },
+      });
+      if (tripAktifLainDriver) {
+        throw new VerifError(
+          `Driver ${trip.driver.nama} sedang memegang Surat Jalan aktif baru (${tripAktifLainDriver.nomorSj}). ` +
+            `Selesaikan tugas berjalan tersebut terlebih dahulu sebelum mengembalikan laporan ini ke status BERJALAN.`
+        );
+      }
 
       await tx.laporanDriver.update({
         where: { id: trip.laporan.id },
@@ -102,6 +72,17 @@ export async function mintaRevisi(
         where: { id: tripId },
         data: { status: "BERJALAN" },
       });
+
+      // Hanya kunci kembali armada ke DALAM_PERJALANAN jika tidak sedang DALAM_SERVIS / NONAKTIF
+      if (
+        trip.kendaraan.status === "TERSEDIA" ||
+        trip.kendaraan.status === "PERLU_SERVIS"
+      ) {
+        await tx.kendaraan.update({
+          where: { id: trip.kendaraanId },
+          data: { status: "DALAM_PERJALANAN" },
+        });
+      }
     });
   } catch (e) {
     if (e instanceof VerifError) return { error: e.message };
@@ -110,6 +91,8 @@ export async function mintaRevisi(
 
   revalidatePath("/verifikasi");
   revalidatePath("/perjalanan");
+  revalidatePath("/kendaraan");
+  revalidatePath("/dashboard");
   revalidatePath("/tugas");
   redirect("/verifikasi?sukses=1");
 }
@@ -156,82 +139,70 @@ export async function setujuiSettlement(
           });
         }
 
-        // Sinkronisasi state array tujuan di memori setelah updateMany
         const tujuanFinal = trip.tujuan.map((t) => ({
           ...t,
           statusDrop: t.statusDrop === "MENUNGGU" ? ("GAGAL" as const) : t.statusDrop,
         }));
 
-        // 2. Kalkulasi rekonsiliasi bersih menggunakan pure helper
+        // 2. Kalkulasi rekonsiliasi bersih menggunakan pure helper tunggal
         const rekon = hitungRekonsiliasiTrip(
           trip.uangJalan,
           tujuanFinal,
           trip.laporan.biaya
         );
 
-        // 3. Ambil saldo kas terakhir
-        const lastKas = await tx.arusKas.findFirst({
-          orderBy: { createdAt: "desc" },
-          select: { saldoSesudah: true },
-        });
-        let saldo = lastKas ? Number(lastKas.saldoSesudah) : 0;
+        // 3. Pastikan saldo kas mencukupi agar Buku Kas tidak pernah minus di baris mana pun
+        const saldoAwal = await ambilSaldoTerakhirTx(tx);
+        const kebutuhanMaks = Math.max(rekon.totalTunaiDibawa, rekon.totalRealisasi);
+        if (saldoAwal < kebutuhanMaks) {
+          throw new VerifError(
+            `Saldo Buku Kas tidak mencukupi untuk settlement (${formatRupiah(saldoAwal)}). ` +
+              `Dibutuhkan minimal ${formatRupiah(kebutuhanMaks)}. Catat pemasukan modal di Buku Kas terlebih dahulu.`
+          );
+        }
+
+        const tglHariIni = todayDateWIB();
 
         // 4. Catat e1 (Kasbon Keluar) HANYA JIKA ada uang tunai yang dibawa (> 0)
-        //    Mencegah baris sampah "Rp 0" di Buku Kas Umum
         if (rekon.totalTunaiDibawa > 0) {
-          saldo = toMoney(saldo - rekon.totalTunaiDibawa);
-          await tx.arusKas.create({
-            data: {
-              nomorRef: await generateNomor(tx, "KAS"),
-              tanggal: new Date(),
-              tipe: "KELUAR",
-              kategori: "SETTLEMENT_TRIP",
-              nominal: rekon.totalTunaiDibawa,
-              keterangan: `Total tunai ${trip.nomorSj} (uang jalan ${rekon.uangJalan.toLocaleString("id-ID")} + uang drop ${rekon.komitmenDibawa.toLocaleString("id-ID")}) — realisasi ${rekon.totalRealisasi.toLocaleString("id-ID")}`,
-              pemberi: "Kas Perusahaan",
-              penerima: trip.driver.nama,
-              perjalananId: trip.id,
-              saldoSesudah: saldo,
-              dibuatOleh: session.user.id,
-            },
+          await catatMutasiKasTx(tx, {
+            tanggal: tglHariIni,
+            tipe: "KELUAR",
+            kategori: "SETTLEMENT_TRIP",
+            nominal: rekon.totalTunaiDibawa,
+            keterangan: `Total tunai ${trip.nomorSj} (uang jalan ${rekon.uangJalan.toLocaleString("id-ID")} + uang drop ${rekon.komitmenDibawa.toLocaleString("id-ID")}) — realisasi ${rekon.totalRealisasi.toLocaleString("id-ID")}`,
+            pemberi: "Kas Perusahaan",
+            penerima: trip.driver.nama,
+            perjalananId: trip.id,
+            dibuatOleh: session.user.id,
           });
         }
 
         // 5. Catat e2 (Selisih: Pengembalian Sisa Kasbon atau Reimburse Kekurangan)
         if (rekon.selisih > 0) {
-          saldo = toMoney(saldo + rekon.selisih);
-          await tx.arusKas.create({
-            data: {
-              nomorRef: await generateNomor(tx, "KAS"),
-              tanggal: new Date(),
-              tipe: "MASUK",
-              kategori: "SETTLEMENT_TRIP",
-              nominal: rekon.selisih,
-              keterangan: `Pengembalian sisa uang jalan ${trip.nomorSj}`,
-              pemberi: trip.driver.nama,
-              penerima: "Kas Perusahaan",
-              perjalananId: trip.id,
-              saldoSesudah: saldo,
-              dibuatOleh: session.user.id,
-            },
+          await catatMutasiKasTx(tx, {
+            tanggal: tglHariIni,
+            tipe: "MASUK",
+            kategori: "SETTLEMENT_TRIP",
+            nominal: rekon.selisih,
+            keterangan: `Pengembalian sisa uang jalan ${trip.nomorSj}`,
+            pemberi: trip.driver.nama,
+            penerima: "Kas Perusahaan",
+            perjalananId: trip.id,
+            dibuatOleh: session.user.id,
           });
         } else if (rekon.selisih < 0) {
           const nominalReimburse = Math.abs(rekon.selisih);
-          saldo = toMoney(saldo - nominalReimburse);
-          await tx.arusKas.create({
-            data: {
-              nomorRef: await generateNomor(tx, "KAS"),
-              tanggal: new Date(),
-              tipe: "KELUAR",
-              kategori: "SETTLEMENT_TRIP",
-              nominal: nominalReimburse,
-              keterangan: `Penggantian kekurangan biaya (reimburse) ${trip.nomorSj}`,
-              pemberi: "Kas Perusahaan",
-              penerima: trip.driver.nama,
-              perjalananId: trip.id,
-              saldoSesudah: saldo,
-              dibuatOleh: session.user.id,
-            },
+          await catatMutasiKasTx(tx, {
+            tanggal: tglHariIni,
+            tipe: "KELUAR",
+            kategori: "SETTLEMENT_TRIP",
+            nominal: nominalReimburse,
+            keterangan: `Penggantian kekurangan biaya (reimburse) ${trip.nomorSj}`,
+            pemberi: "Kas Perusahaan",
+            penerima: trip.driver.nama,
+            perjalananId: trip.id,
+            dibuatOleh: session.user.id,
           });
         }
 
@@ -252,17 +223,31 @@ export async function setujuiSettlement(
           },
         });
 
-        // 7. Update Odometer & Kembalikan Status Kendaraan
+        // 7. Pastikan Odometer & Status Kendaraan tetap konsisten
+        //    (Jika armada sudah dipakai di trip baru saat trip lama ini baru di-settle,
+        //    jangan menimpa odometer yang lebih tinggi atau melepas status DALAM_PERJALANAN).
         const kendaraan = trip.kendaraan;
-        const odometerBaru = trip.kmAkhir;
-        const sisaServis =
-          kendaraan.kmServisTerakhir + kendaraan.intervalServisKm - odometerBaru;
+        const odometerBaru = Math.max(kendaraan.odometerSaatIni, trip.kmAkhir);
+        const masihDipakaiTripLain = await tx.perjalanan.count({
+          where: {
+            kendaraanId: kendaraan.id,
+            id: { not: trip.id },
+            status: { in: ["DITUGASKAN", "BERJALAN"] },
+          },
+        });
 
         await tx.kendaraan.update({
           where: { id: kendaraan.id },
           data: {
             odometerSaatIni: odometerBaru,
-            status: sisaServis <= BATAS_SERVIS_KM ? "PERLU_SERVIS" : "TERSEDIA",
+            status:
+              masihDipakaiTripLain > 0
+                ? "DALAM_PERJALANAN"
+                : statusArmadaBerdasarkanServis({
+                    kmServisTerakhir: kendaraan.kmServisTerakhir,
+                    intervalServisKm: kendaraan.intervalServisKm,
+                    odometerSaatIni: odometerBaru,
+                  }),
           },
         });
 
@@ -274,9 +259,9 @@ export async function setujuiSettlement(
           await tx.servisKendaraan.create({
             data: {
               kendaraanId: kendaraan.id,
-              tanggal: new Date(),
+              tanggal: tglHariIni,
               jenis: "DARURAT_LAPANGAN",
-              kmSaatServis: odometerBaru,
+              kmSaatServis: trip.kmAkhir,
               biaya: b.nominal,
               keterangan: b.keterangan ?? `Servis darurat ${trip.nomorSj}`,
               fotoNotaUrl: b.fotoBuktiUrl,
@@ -288,7 +273,7 @@ export async function setujuiSettlement(
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
     );
   } catch (e) {
-    if (e instanceof VerifError) return { error: e.message };
+    if (e instanceof VerifError || e instanceof KasError) return { error: e.message };
     console.error("Settlement gagal:", e);
     return {
       error: "Settlement gagal — tidak ada perubahan yang tersimpan (transaksi dibatalkan utuh).",

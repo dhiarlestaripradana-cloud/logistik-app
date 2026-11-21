@@ -1,7 +1,6 @@
-import dayjs from "dayjs";
 import { prisma } from "@/lib/db";
-import { TZ_WIB } from "@/lib/utils/date";
 import { statusDokumen, type AlertDokumen } from "@/lib/utils/alerts";
+import { formatDateInputWIB } from "@/lib/utils/date";
 
 export type DriverSimDTO = {
   id: string;
@@ -24,11 +23,7 @@ export type DriverDTO = {
   sims: DriverSimDTO[];
 };
 
-const toDateStr = (d: Date | null) =>
-  d ? dayjs(d).tz(TZ_WIB).format("YYYY-MM-DD") : null;
-
 export async function getDriverList(): Promise<DriverDTO[]> {
-  // Nama selalu diambil dari User (sumber tunggal) via include — kontrak skema.
   const rows = await prisma.user.findMany({
     where: { role: "DRIVER" },
     include: {
@@ -47,13 +42,15 @@ export async function getDriverList(): Promise<DriverDTO[]> {
     isActive: u.isActive,
     jenisKelamin: u.driverProfile?.jenisKelamin ?? null,
     tempatLahir: u.driverProfile?.tempatLahir ?? null,
-    tanggalLahir: toDateStr(u.driverProfile?.tanggalLahir ?? null),
+    tanggalLahir: u.driverProfile?.tanggalLahir
+      ? formatDateInputWIB(u.driverProfile.tanggalLahir)
+      : null,
     alamat: u.driverProfile?.alamat ?? null,
     sims: (u.driverProfile?.sims ?? []).map((s) => ({
       id: s.id,
       noSim: s.noSim,
       jenisSim: s.jenisSim,
-      masaBerlakuSim: toDateStr(s.masaBerlakuSim)!,
+      masaBerlakuSim: formatDateInputWIB(s.masaBerlakuSim),
       alert: statusDokumen(s.masaBerlakuSim),
     })),
   }));

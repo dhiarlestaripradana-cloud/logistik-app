@@ -4,21 +4,18 @@ import { revalidatePath } from "next/cache";
 import { hash } from "@node-rs/argon2";
 import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth-guard";
+import { extractFieldErrors } from "@/lib/utils/zod";
 import { driverSchema } from "./schema";
 import type { JenisKelamin, JenisSim } from "@prisma/client";
 
 const ARGON2_OPTS = { memoryCost: 19456, timeCost: 2, parallelism: 1 };
 
-// Hasil action dgn error per kolom (revisi UAT #3.3):
-// key = path Zod bergabung titik, mis. "sims.0.jenisSim" / "username".
 export type DriverActionResult = {
   success?: boolean;
   error?: string;
   fieldErrors?: Record<string, string>;
 };
 
-// REVISI UAT #3.1: menerima OBJEK payload langsung (bukan FormData) —
-// array `sims` tiba utuh sebagai array, tanpa Object.fromEntries.
 export async function saveDriver(input: unknown): Promise<DriverActionResult> {
   try {
     await requireAdmin();
@@ -28,14 +25,9 @@ export async function saveDriver(input: unknown): Promise<DriverActionResult> {
 
   const parsed = driverSchema.safeParse(input);
   if (!parsed.success) {
-    const fieldErrors: Record<string, string> = {};
-    for (const issue of parsed.error.issues) {
-      const key = issue.path.join(".");
-      if (!fieldErrors[key]) fieldErrors[key] = issue.message;
-    }
     return {
       error: "Periksa kembali kolom yang ditandai merah.",
-      fieldErrors,
+      fieldErrors: extractFieldErrors(parsed.error),
     };
   }
 
@@ -54,8 +46,6 @@ export async function saveDriver(input: unknown): Promise<DriverActionResult> {
 
   try {
     if (d.id) {
-      // EDIT — username terkunci (tidak ditulis ulang); password hanya jika diisi;
-      // SIM replace-all dalam SATU nested write atomik.
       const pw = d.password?.trim();
       await prisma.user.update({
         where: { id: d.id, role: "DRIVER" },
@@ -95,14 +85,25 @@ export async function saveDriver(input: unknown): Promise<DriverActionResult> {
   }
 
   revalidatePath("/driver");
+  revalidatePath("/dashboard");
   return { success: true };
 }
 
 // SOFT-DELETE: akun dinonaktifkan, BUKAN dihapus — riwayat & audit utuh.
+// Cegah penonaktifan bila driver sedang memegang perjalanan aktif.
 export async function toggleDriverAktif(id: string, _fd: FormData) {
   await requireAdmin();
   const u = await prisma.user.findUnique({ where: { id } });
   if (!u || u.role !== "DRIVER") return;
+
+  if (u.isActive) {
+    const tripAktif = await prisma.perjalanan.count({
+      where: { driverId: id, status: { in: ["DITUGASKAN", "BERJALAN"] } },
+    });
+    if (tripAktif > 0) return;
+  }
+
   await prisma.user.update({ where: { id }, data: { isActive: !u.isActive } });
   revalidatePath("/driver");
+  revalidatePath("/dashboard");
 }

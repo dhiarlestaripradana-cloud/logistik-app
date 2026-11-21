@@ -1,4 +1,29 @@
+import fs from "node:fs";
+import path from "node:path";
 import puppeteer, { type Browser } from "puppeteer";
+import { requireAdmin } from "@/lib/auth-guard";
+
+export function escapeHtml(s: string | null | undefined): string {
+  return (s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+let cachedLogoDataUri: string | null = null;
+
+export function getLogoDataUri(): string {
+  if (cachedLogoDataUri !== null) return cachedLogoDataUri;
+  try {
+    const logoPath = path.join(process.cwd(), "public", "logo.png");
+    const buf = fs.readFileSync(logoPath);
+    cachedLogoDataUri = `data:image/png;base64,${buf.toString("base64")}`;
+    return cachedLogoDataUri;
+  } catch {
+    return "";
+  }
+}
 
 const ARGS_CHROMIUM = [
   "--no-sandbox",
@@ -138,4 +163,50 @@ export async function htmlToPdf(
     S.antre--;
     jadwalkanIdle();
   }
+}
+
+export async function servePdfResponse(opts: {
+  filename: string;
+  landscape?: boolean;
+  renderHtml: () => Promise<string | Response> | string | Response;
+}): Promise<Response> {
+  try {
+    await requireAdmin();
+  } catch {
+    return new Response("Tidak berwenang.", { status: 401 });
+  }
+
+  try {
+    const htmlOrRes = await opts.renderHtml();
+    if (htmlOrRes instanceof Response) return htmlOrRes;
+
+    const pdf = await htmlToPdf(htmlOrRes, { landscape: opts.landscape });
+    return new Response(Buffer.from(pdf), {
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `inline; filename="${opts.filename}"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  } catch (e) {
+    console.error(`[pdf] Gagal merender ${opts.filename}:`, e);
+    return new Response("Gagal merender PDF.", { status: 500 });
+  }
+}
+
+export async function serveHtmlPreviewResponse(
+  renderHtml: () => Promise<string | Response> | string | Response
+): Promise<Response> {
+  try {
+    await requireAdmin();
+  } catch {
+    return new Response("Tidak berwenang.", { status: 401 });
+  }
+
+  const htmlOrRes = await renderHtml();
+  if (htmlOrRes instanceof Response) return htmlOrRes;
+
+  return new Response(htmlOrRes, {
+    headers: { "Content-Type": "text/html; charset=utf-8" },
+  });
 }

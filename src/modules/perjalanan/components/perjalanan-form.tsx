@@ -49,13 +49,14 @@ export function PerjalananForm({
     () => options.kendaraan.find((k) => k.id === kendaraanId),
     [options.kendaraan, kendaraanId]
   );
+  const isMotor = armada?.jenisKendaraan === "SEPEDA_MOTOR";
   const customerById = useMemo(
     () => new Map(options.customers.map((c) => [c.id, c])),
     [options.customers]
   );
 
   // AUTO-FILL TARIF DINAMIS (Blueprint 2.2 + spec Sprint 2):
-  // pilih customer → satpam/gudang terisi dari master, tetap editable.
+  // pilih customer → satpam/gudang terisi dari master (atau Rp 0 bila Sepeda Motor), tetap editable.
   const pilihCustomer = (i: number, customerId: string) => {
     const c = customerById.get(customerId);
     setTujuan((rows) =>
@@ -63,8 +64,8 @@ export function PerjalananForm({
         idx === i
           ? {
               customerId,
-              uangSatpam: c?.defaultUangSatpam ?? 0,
-              uangGudang: c?.defaultUangGudang ?? 0,
+              uangSatpam: isMotor ? 0 : (c?.defaultUangSatpam ?? 0),
+              uangGudang: isMotor ? 0 : (c?.defaultUangGudang ?? 0),
             }
           : r
       )
@@ -86,10 +87,33 @@ export function PerjalananForm({
     });
 
   const pilihArmada = (id: string) => {
+    const prevIsMotor = armada?.jenisKendaraan === "SEPEDA_MOTOR";
     setKendaraanId(id);
     const k = options.kendaraan.find((x) => x.id === id);
+    const nextIsMotor = k?.jenisKendaraan === "SEPEDA_MOTOR";
     // Prefill KM awal dari odometer master (Blueprint 2.2) — tetap editable.
     if (k) setKmAwal(k.odometerSaatIni);
+
+    // Jika ganti ke Sepeda Motor → otomatis nolkan Uang Satpam & Gudang (tetap editable).
+    // Jika ganti balik dari Sepeda Motor ke Mobil/Truk → kembalikan tarif default Master Customer.
+    if (nextIsMotor && !prevIsMotor) {
+      setTujuan((rows) =>
+        rows.map((r) => ({ ...r, uangSatpam: 0, uangGudang: 0 }))
+      );
+    } else if (!nextIsMotor && prevIsMotor) {
+      setTujuan((rows) =>
+        rows.map((r) => {
+          const c = customerById.get(r.customerId);
+          return c
+            ? {
+                ...r,
+                uangSatpam: c.defaultUangSatpam,
+                uangGudang: c.defaultUangGudang,
+              }
+            : r;
+        })
+      );
+    }
   };
 
   const totalKomitmen = tujuan.reduce(
@@ -139,6 +163,12 @@ export function PerjalananForm({
               <p className="mt-1 text-xs text-slate-500">
                 Odometer: {armada.odometerSaatIni.toLocaleString("id-ID")} KM ·
                 Sisa jarak ke servis: {armada.sisaKmServis.toLocaleString("id-ID")} KM
+              </p>
+            )}
+            {isMotor && (
+              <p className="mt-1.5 rounded-md bg-blue-50 px-2.5 py-1.5 text-xs text-blue-700">
+                Armada <b>Sepeda Motor</b>: Uang Satpam &amp; Uang Gudang otomatis Rp 0
+                (tetap bisa diubah manual jika perlu).
               </p>
             )}
           </div>

@@ -28,13 +28,20 @@ export function FotoInput({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!value) {
+    if (!value || typeof Blob === "undefined" || !(value instanceof Blob)) {
       setPreviewUrl(null);
       return;
     }
-    const url = URL.createObjectURL(value);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
+    let url: string | null = null;
+    try {
+      url = URL.createObjectURL(value);
+      setPreviewUrl(url);
+    } catch {
+      setPreviewUrl(null);
+    }
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
   }, [value]);
 
   const pilihFoto = async (file: File | undefined) => {

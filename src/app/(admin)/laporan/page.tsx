@@ -34,13 +34,22 @@ export default async function LaporanPage({
     ...(filter.driverId ? { driverId: filter.driverId } : {}),
   }).toString();
 
-  // Laporan Operasional: mode "Semua Driver" dikirim sebagai driverId=all
-  // (sesuai spec), atau uuid driver bila satu driver dipilih.
+  // Laporan Operasional: teruskan filter armada (kendaraanId) & driverId secara lengkap.
   const qsOperasional = new URLSearchParams({
     dari: filter.dari,
     sampai: filter.sampai,
     driverId: filter.driverId || "all",
+    ...(filter.kendaraanId ? { kendaraanId: filter.kendaraanId } : {}),
   }).toString();
+
+  const labelFilterOps =
+    filter.kendaraanId && filter.driverId
+      ? "1 armada · 1 driver"
+      : filter.kendaraanId
+        ? "1 armada"
+        : filter.driverId
+          ? "1 driver"
+          : "semua";
 
   const inputCls =
     "h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900";
@@ -158,7 +167,7 @@ export default async function LaporanPage({
           >
             <Printer size={14} /> Cetak Laporan Operasional
             <span className="opacity-80">
-              ({filter.driverId ? "1 driver" : "semua"})
+              ({labelFilterOps})
             </span>
           </a>
           <a

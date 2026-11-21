@@ -1,6 +1,16 @@
 import { z } from "zod";
 import { optionalDate, optionalId, optionalStr } from "@/lib/utils/zod";
 
+export const JENIS_KENDARAAN = ["MOBIL_TRUK", "SEPEDA_MOTOR"] as const;
+
+export const JENIS_KENDARAAN_LABEL: Record<
+  (typeof JENIS_KENDARAAN)[number],
+  string
+> = {
+  MOBIL_TRUK: "Mobil / Truk",
+  SEPEDA_MOTOR: "Sepeda Motor",
+};
+
 export const JENIS_BBM = [
   "SOLAR",
   "DEXLITE",
@@ -29,6 +39,7 @@ export const kendaraanSchema = z.object({
     .transform((v) => v.toUpperCase()),
   merk: z.string().trim().min(1, "Merk wajib diisi").max(50),
   tipe: z.string().trim().min(1, "Tipe wajib diisi").max(50),
+  jenisKendaraan: z.enum(JENIS_KENDARAAN).default("MOBIL_TRUK"),
   jenisBbm: z.enum(JENIS_BBM, {
     errorMap: () => ({ message: "Jenis BBM wajib dipilih" }),
   }),

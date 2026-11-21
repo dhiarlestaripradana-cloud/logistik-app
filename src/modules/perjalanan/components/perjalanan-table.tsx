@@ -9,6 +9,11 @@ import { Badge, type BadgeLevel } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { formatRupiah } from "@/lib/utils/date";
+import {
+  buildDateSearchHaystack,
+  matchDateQueryStrict,
+  matchTokens,
+} from "@/lib/utils/search";
 import { batalkanSuratJalan, terbitkanSuratJalan } from "../actions";
 import type { PerjalananListDTO } from "../queries";
 
@@ -79,7 +84,9 @@ export function PerjalananTable({ data }: { data: PerjalananListDTO[] }) {
 
   const columns: ColumnDef<PerjalananListDTO, unknown>[] = [
     {
-      accessorKey: "nomorSj",
+      id: "nomorSj",
+      accessorFn: (r) =>
+        `${r.nomorSj} ${r.tanggalBerangkat} ${r.tanggalBerangkatISO}`,
       header: "No. Surat Jalan",
       cell: ({ row }) => (
         <div>
@@ -93,9 +100,19 @@ export function PerjalananTable({ data }: { data: PerjalananListDTO[] }) {
     { accessorKey: "kendaraan", header: "Armada" },
     { accessorKey: "driver", header: "Driver" },
     {
-      accessorKey: "jumlahTujuan",
+      id: "drop",
+      accessorFn: (r) => r.labelDrop,
       header: "Drop",
-      cell: ({ row }) => `${row.original.jumlahTujuan} titik`,
+      cell: ({ row }) => (
+        <div className="min-w-[200px] max-w-md whitespace-normal break-words text-slate-700">
+          <span className="font-medium text-slate-900">
+            {row.original.jumlahTujuan} titik
+          </span>
+          {row.original.daftarNamaTujuan.length > 0 && (
+            <span>: {row.original.daftarNamaTujuan.join(", ")}</span>
+          )}
+        </div>
+      ),
     },
     {
       accessorKey: "uangJalan",
@@ -213,7 +230,30 @@ export function PerjalananTable({ data }: { data: PerjalananListDTO[] }) {
       <DataTable
         columns={columns}
         data={filtered}
-        searchPlaceholder="Cari nomor SJ, armada, driver..."
+        searchPlaceholder="Cari No. SJ, tujuan, armada, driver, atau tgl (20 Nov 2026 / 20/11/2026)..."
+        globalFilterFn={(row, _columnId, filterValue) => {
+          const raw = String(filterValue ?? "").trim();
+          if (!raw) return true;
+
+          const d = row.original;
+          const strictDateMatch = matchDateQueryStrict(raw, d.tanggalBerangkatISO);
+          if (strictDateMatch !== null) {
+            return strictDateMatch;
+          }
+
+          const statusLabel = STATUS_TRIP_BADGE[d.status]?.label ?? d.status;
+          const haystack = [
+            d.nomorSj,
+            d.labelDrop,
+            d.daftarNamaTujuan.join(" "),
+            d.kendaraan,
+            d.driver,
+            d.status,
+            statusLabel,
+            buildDateSearchHaystack(d.tanggalBerangkatISO, d.tanggalBerangkat),
+          ].join(" ");
+          return matchTokens(raw, haystack);
+        }}
       />
 
       <p className="flex items-center gap-1.5 text-xs text-slate-400">

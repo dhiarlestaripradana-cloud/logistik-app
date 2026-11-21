@@ -1,14 +1,18 @@
-import dayjs from "dayjs";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { TZ_WIB, formatTanggalID } from "@/lib/utils/date";
+import { hitungSisaKmServis } from "@/lib/utils/armada";
+import {
+  formatDateInputWIB,
+  formatTanggalID,
+  startOfDayWIB,
+} from "@/lib/utils/date";
+import { parseDateRangeYMD } from "@/lib/utils/search";
 import { urlBukti } from "@/lib/url-bukti";
 
 // =====================================================================
 //  Query modul Perjalanan — semua DTO plain-serializable
 //  (Decimal→number, Date→string) agar aman dilempar ke client component.
 // =====================================================================
-
-const toDateInput = (d: Date) => dayjs(d).tz(TZ_WIB).format("YYYY-MM-DD");
 
 // Status trip yang menyandera kasbon → basis "Dana Pending" (Blueprint 4.5 Step 1)
 export const STATUS_TRIP_AKTIF = [
@@ -18,6 +22,26 @@ export const STATUS_TRIP_AKTIF = [
 ] as const;
 
 // ---------------------------------------------------------------------
+//  HELPER PARSER RENTANG TANGGAL DARI SEARCH BAR PINTAR
+//  Mendukung format:
+//   - "2026-10-01 - 2026-10-31" / "2026-10-01 s/d 2026-10-31"
+//   - "01/10/2026 - 31/10/2026" / "01-10-2026 s/d 31-10-2026"
+//   - Tanggal tunggal "2026-10-30" atau "30/10/2026"
+// ---------------------------------------------------------------------
+export function parseSearchDateRange(
+  rawSearch: string
+): { startDate: Date; endDate: Date; startYmd: string; endYmd: string } | null {
+  const parsed = parseDateRangeYMD(rawSearch);
+  if (!parsed) return null;
+  const startDate = startOfDayWIB(parsed.startYmd).toDate();
+  const endDate = startOfDayWIB(parsed.endYmd)
+    .add(1, "day")
+    .subtract(1, "millisecond")
+    .toDate();
+  return { startDate, endDate, startYmd: parsed.startYmd, endYmd: parsed.endYmd };
+}
+
+// ---------------------------------------------------------------------
 //  LIST
 // ---------------------------------------------------------------------
 
@@ -25,37 +49,100 @@ export type PerjalananListDTO = {
   id: string;
   nomorSj: string;
   tanggalBerangkat: string;
+  tanggalBerangkatISO: string;
   kendaraan: string;
   kendaraanId: string;
   driver: string;
   driverId: string;
   jumlahTujuan: number;
+  daftarNamaTujuan: string[];
+  labelDrop: string; // Format: "2 titik: PT Bengkel Maju, PT Sawit"
   uangJalan: number;
   status: string;
 };
 
-export async function getPerjalananList(): Promise<PerjalananListDTO[]> {
+export async function getPerjalananList(
+  search?: string
+): Promise<PerjalananListDTO[]> {
+  const q = search?.trim() ?? "";
+  const dateRange = q ? parseSearchDateRange(q) : null;
+
+  const where: Prisma.PerjalananWhereInput | undefined = q
+    ? {
+        OR: [
+          { nomorSj: { contains: q, mode: "insensitive" } },
+          {
+            tujuan: {
+              some: {
+                customer: {
+                  nama: { contains: q, mode: "insensitive" },
+                },
+              },
+            },
+          },
+          {
+            kendaraan: {
+              nomorPolisi: { contains: q, mode: "insensitive" },
+            },
+          },
+          {
+            driver: {
+              nama: { contains: q, mode: "insensitive" },
+            },
+          },
+          ...(dateRange
+            ? [
+                {
+                  tanggalBerangkat: {
+                    gte: dateRange.startDate,
+                    lte: dateRange.endDate,
+                  },
+                },
+              ]
+            : []),
+        ],
+      }
+    : undefined;
+
   const rows = await prisma.perjalanan.findMany({
+    where,
     include: {
       kendaraan: { select: { nomorPolisi: true } },
       driver: { select: { nama: true } },
-      _count: { select: { tujuan: true } },
+      tujuan: {
+        include: { customer: { select: { nama: true } } },
+        orderBy: { urutan: "asc" },
+      },
     },
     orderBy: { createdAt: "desc" },
   });
 
-  return rows.map((p) => ({
-    id: p.id,
-    nomorSj: p.nomorSj,
-    tanggalBerangkat: formatTanggalID(p.tanggalBerangkat),
-    kendaraan: p.kendaraan.nomorPolisi,
-    kendaraanId: p.kendaraanId,
-    driver: p.driver.nama,
-    driverId: p.driverId,
-    jumlahTujuan: p._count.tujuan,
-    uangJalan: Number(p.uangJalan),
-    status: p.status,
-  }));
+  return rows.map((p) => {
+    const daftarNamaTujuan = p.tujuan.map(
+      (t) => t.customer?.nama || "(Tanpa Nama)"
+    );
+    const jumlahTujuan = p.tujuan.length;
+    const labelDrop =
+      jumlahTujuan > 0
+        ? `${jumlahTujuan} titik: ${daftarNamaTujuan.join(", ")}`
+        : "0 titik";
+
+    return {
+      id: p.id,
+      nomorSj: p.nomorSj,
+      tanggalBerangkat: formatTanggalID(p.tanggalBerangkat),
+      tanggalBerangkatISO: formatDateInputWIB(p.tanggalBerangkat),
+      kendaraan: p.kendaraan.nomorPolisi,
+      kendaraanId: p.kendaraanId,
+      driver: p.driver.nama,
+      driverId: p.driverId,
+      jumlahTujuan,
+      daftarNamaTujuan,
+      labelDrop,
+      uangJalan: Number(p.uangJalan),
+      status: p.status,
+    };
+  });
 }
 
 // ---------------------------------------------------------------------
@@ -154,7 +241,7 @@ export async function getPerjalananDetail(
     driverId: p.driverId,
     driverNama: p.driver.nama,
     dibuatOlehNama: p.pembuat.nama,
-    tanggalBerangkatInput: toDateInput(p.tanggalBerangkat),
+    tanggalBerangkatInput: formatDateInputWIB(p.tanggalBerangkat),
     tanggalBerangkatLabel: formatTanggalID(p.tanggalBerangkat),
     kmAwal: p.kmAwal,
     kmAkhir: p.kmAkhir,
@@ -173,6 +260,7 @@ export async function getPerjalananDetail(
 export type KendaraanOption = {
   id: string;
   nomorPolisi: string;
+  jenisKendaraan: "MOBIL_TRUK" | "SEPEDA_MOTOR";
   label: string;
   status: string;
   odometerSaatIni: number;
@@ -201,7 +289,7 @@ export async function getFormOptions(include?: {
   kendaraanId?: string;
   driverId?: string;
 }): Promise<FormOptions> {
-  const [kendaraanRows, driverRows, tripAktif, customerRows] =
+  const [kendaraanRows, jenisRows, driverRows, tripAktif, customerRows] =
     await Promise.all([
       prisma.kendaraan.findMany({
         where: {
@@ -212,6 +300,9 @@ export async function getFormOptions(include?: {
         },
         orderBy: { nomorPolisi: "asc" },
       }),
+      prisma.$queryRaw<Array<{ id: string; jenis_kendaraan: string }>>`
+        SELECT id, jenis_kendaraan::text AS jenis_kendaraan FROM kendaraan
+      `,
       prisma.user.findMany({
         where: { role: "DRIVER", isActive: true },
         orderBy: { nama: "asc" },
@@ -226,18 +317,27 @@ export async function getFormOptions(include?: {
       }),
     ]);
 
+  const jenisMap = new Map(jenisRows.map((r) => [r.id, r.jenis_kendaraan]));
   const busy = new Set(tripAktif.map((t) => t.driverId));
   if (include?.driverId) busy.delete(include.driverId);
 
   return {
-    kendaraan: kendaraanRows.map((k) => ({
-      id: k.id,
-      nomorPolisi: k.nomorPolisi,
-      label: `${k.nomorPolisi} — ${k.merk} ${k.tipe}`,
-      status: k.status,
-      odometerSaatIni: k.odometerSaatIni,
-      sisaKmServis: k.kmServisTerakhir + k.intervalServisKm - k.odometerSaatIni,
-    })),
+    kendaraan: kendaraanRows.map((k) => {
+      const jenisKendaraan =
+        jenisMap.get(k.id) === "SEPEDA_MOTOR" ? "SEPEDA_MOTOR" : "MOBIL_TRUK";
+      return {
+        id: k.id,
+        nomorPolisi: k.nomorPolisi,
+        jenisKendaraan,
+        label:
+          jenisKendaraan === "SEPEDA_MOTOR"
+            ? `${k.nomorPolisi} — ${k.merk} ${k.tipe} (Sepeda Motor)`
+            : `${k.nomorPolisi} — ${k.merk} ${k.tipe}`,
+        status: k.status,
+        odometerSaatIni: k.odometerSaatIni,
+        sisaKmServis: hitungSisaKmServis(k),
+      };
+    }),
     drivers: driverRows
       .filter((d) => !busy.has(d.id))
       .map((d) => ({ id: d.id, nama: d.nama, username: d.username })),

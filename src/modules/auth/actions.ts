@@ -1,28 +1,23 @@
 "use server";
 
-import { headers } from "next/headers";
 import { AuthError } from "next-auth";
+import { hash, verify } from "@node-rs/argon2";
 import { signIn, signOut } from "@/lib/auth";
-import { loginSchema } from "@/lib/validations/auth";
+import { requireKantor } from "@/lib/auth-guard";
+import { prisma } from "@/lib/db";
 import {
-  cekTerkunci,
-  catatGagal,
-  resetThrottle,
-  formatSisa,
-} from "@/lib/login-throttle";
+  gantiPasswordSchema,
+  loginSchema,
+  type GantiPasswordInput,
+} from "@/lib/validations/auth";
+import { cekTerkunci, formatSisa, resetThrottle } from "@/lib/login-throttle";
 
 export type LoginState = {
   error?: string;
   terkunci?: boolean; // true → tampilkan gaya "kuning" (tunggu), bukan merah
+  success?: boolean;
+  redirectTo?: string;
 } | null;
-
-// Ambil IP klien di belakang reverse proxy Caddy (X-Forwarded-For).
-async function ambilIp(): Promise<string | null> {
-  const h = await headers();
-  const fwd = h.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim();
-  return h.get("x-real-ip");
-}
 
 export async function loginAction(
   _prev: LoginState,
@@ -54,19 +49,28 @@ export async function loginAction(
     await signIn("credentials", {
       username,
       password,
-      redirectTo: "/dashboard",
+      redirect: false,
     });
-    // Catatan: signIn sukses melempar redirect (ditangani di catch bawah),
-    // jadi baris reset di bawah ini praktis tak tercapai — reset sukses
-    // dilakukan di cabang redirect. Disimpan sebagai jaring pengaman.
-    await resetThrottle(username);
-    return null;
+
+    const user = await prisma.user.findUnique({
+      where: { username },
+      select: { role: true },
+    });
+
+    const redirectTo =
+      user?.role === "DRIVER"
+        ? "/tugas"
+        : user?.role === "OPERASIONAL"
+          ? "/operasional"
+          : "/dashboard";
+
+    return { success: true, redirectTo };
   } catch (error) {
     if (error instanceof AuthError) {
       if (error.type === "CredentialsSignin") {
-        // Password/username salah → naikkan hitungan throttle.
-        const ip = await ambilIp();
-        const stat = await catatGagal(username, ip);
+        // Pencatatan gagal (catatGagal) sudah dieksekusi terpusat di authorize() (src/lib/auth.ts).
+        // Cek apakah kegagalan barusan menyebabkan akun terkunci.
+        const stat = await cekTerkunci(username);
         if (stat.terkunci) {
           return {
             error: `Terlalu banyak percobaan gagal. Akun dikunci sementara — coba lagi dalam ${formatSisa(
@@ -79,10 +83,7 @@ export async function loginAction(
       }
       return { error: "Terjadi kesalahan saat login. Coba lagi." };
     }
-    // signIn melempar NEXT_REDIRECT saat SUKSES — bersihkan throttle dulu,
-    // lalu teruskan redirect-nya ke Next.js.
-    await resetThrottle(username);
-    throw error;
+    return { error: "Gagal memproses login. Silakan coba lagi." };
   }
 }
 
@@ -95,4 +96,65 @@ export async function logoutAction() {
 // seketika di WebView/standalone HP (revisi UAT #2.2).
 export async function logoutTanpaRedirect() {
   await signOut({ redirect: false });
+}
+
+export type GantiPasswordResult =
+  | { success: true }
+  | { success?: false; error: string };
+
+// Ganti Password Mandiri untuk SUPER_ADMIN & OPERASIONAL.
+// Wajib verifikasi password lama (Argon2), simpan hash baru, lalu logout sesi lama.
+export async function gantiPasswordMandiriAction(
+  rawData: GantiPasswordInput
+): Promise<GantiPasswordResult> {
+  let session;
+  try {
+    session = await requireKantor();
+  } catch {
+    return { error: "Sesi tidak valid atau akses ditolak. Silakan login ulang." };
+  }
+
+  const parsed = gantiPasswordSchema.safeParse(rawData);
+  if (!parsed.success) {
+    return {
+      error: parsed.error.errors[0]?.message ?? "Isian password tidak valid.",
+    };
+  }
+
+  const { passwordLama, passwordBaru } = parsed.data;
+
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { id: true, username: true, passwordHash: true, isActive: true },
+    });
+
+    if (!user || !user.isActive) {
+      return { error: "Akun tidak ditemukan atau sudah dinonaktifkan." };
+    }
+
+    const cocok = await verify(user.passwordHash, passwordLama);
+    if (!cocok) {
+      return { error: "Password lama salah. Periksa kembali password Anda." };
+    }
+
+    const passwordHashBaru = await hash(passwordBaru, {
+      memoryCost: 19456,
+      timeCost: 2,
+      parallelism: 1,
+    });
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash: passwordHashBaru },
+    });
+
+    await resetThrottle(user.username);
+    await signOut({ redirect: false });
+
+    return { success: true };
+  } catch (e) {
+    console.error("[gantiPasswordMandiriAction] Gagal mengganti password:", e);
+    return { error: "Gagal mengganti password. Silakan coba lagi." };
+  }
 }

@@ -18,8 +18,12 @@ const ADMIN_PREFIXES = [
   "/master-bbm",
   "/verifikasi",
   "/laporan",
+  "/penawaran",
+  "/master",
   "/print",
   "/api/pdf",
+  "/api/penawaran",
+  "/api/katalog",
   "/api/export",
 ];
 

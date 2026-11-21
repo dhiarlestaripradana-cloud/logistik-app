@@ -149,9 +149,17 @@ export function VerifikasiReview({ d }: { d: DetailVerifikasiDTO }) {
               ))}
             </tbody>
           </table>
-          <div className="mt-3 flex justify-between border-t border-slate-200 pt-2 text-sm font-semibold">
-            <span>Total komitmen satpam+gudang</span>
-            <span>{formatRupiah(d.totalKomitmen)}</span>
+          <div className="mt-3 space-y-1 border-t border-slate-200 pt-2 text-sm">
+            <div className="flex justify-between font-semibold">
+              <span>Total komitmen dibawa (satpam+gudang)</span>
+              <span>{formatRupiah(d.totalKomitmen)}</span>
+            </div>
+            {d.komitmenTerkirim !== d.totalKomitmen && (
+              <div className="flex justify-between text-xs text-amber-700">
+                <span>Komitmen sah terpakai (drop TERKIRIM)</span>
+                <span>{formatRupiah(d.komitmenTerkirim)}</span>
+              </div>
+            )}
           </div>
         </div>
 

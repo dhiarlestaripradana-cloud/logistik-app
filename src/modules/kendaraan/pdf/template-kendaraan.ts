@@ -1,58 +1,62 @@
-import { PERUSAHAAN } from "@/modules/perjalanan/pdf/template";
 import type { Kendaraan } from "@prisma/client";
+import { escapeHtml as esc, getLogoDataUri } from "@/lib/pdf";
+import { statusDokumen } from "@/lib/utils/alerts";
+import {
+  BATAS_PERINGATAN_SERVIS_KM,
+  BATAS_SERVIS_KM,
+  hitungSisaKmServis,
+} from "@/lib/utils/armada";
+import { formatTanggalID } from "@/lib/utils/date";
+import { PERUSAHAAN } from "@/modules/perjalanan/pdf/template";
 
-// Format tanggal murni Javascript (Tanpa library = bebas error)
-const formatTgl = (tgl: Date | string) => {
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric"
-  }).format(new Date(tgl));
+const levelClass: Record<string, string> = {
+  MERAH: "merah",
+  KUNING: "kuning",
+  HIJAU: "hijau",
 };
-
-// Helper buat ngitung selisih hari
-const hitungSisaHari = (tgl: Date | null) => {
-  if (!tgl) return null;
-  const selisih = new Date(tgl).getTime() - new Date().getTime();
-  return Math.ceil(selisih / (1000 * 3600 * 24));
-};
-
-const esc = (s: string | null | undefined) => (s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export function renderLaporanKendaraanHtml(kendaraan: Kendaraan[]): string {
-  const barisTabel = kendaraan.map((k, i) => {
-    const sisaPajak = hitungSisaHari(k.pajakBerlakuSampai);
-    const sisaKir = hitungSisaHari(k.kirBerlakuSampai);
-    // Rumus Servis = (KM Terakhir Servis + Interval) - Odometer Saat Ini
-    const sisaServis = (k.kmServisTerakhir + k.intervalServisKm) - k.odometerSaatIni;
+  const logoDataUri = getLogoDataUri();
+  const barisTabel = kendaraan
+    .map((k, i) => {
+      const pajak = statusDokumen(k.pajakBerlakuSampai);
+      const kir = k.kirBerlakuSampai ? statusDokumen(k.kirBerlakuSampai) : null;
+      const sisaServis = hitungSisaKmServis(k);
 
-    const classPajak = sisaPajak !== null && sisaPajak <= 7 ? "merah" : sisaPajak !== null && sisaPajak <= 14 ? "kuning" : "hijau";
-    const classKir = k.kirBerlakuSampai ? (sisaKir !== null && sisaKir <= 7 ? "merah" : sisaKir !== null && sisaKir <= 14 ? "kuning" : "hijau") : "";
-    const classServis = sisaServis <= 0 ? "merah" : sisaServis <= 500 ? "kuning" : "hijau";
+      const classPajak = levelClass[pajak.level];
+      const classKir = kir ? levelClass[kir.level] : "";
+      const classServis =
+        sisaServis <= BATAS_SERVIS_KM
+          ? "merah"
+          : sisaServis <= BATAS_PERINGATAN_SERVIS_KM
+            ? "kuning"
+            : "hijau";
 
-    return `
+      return `
       <tr>
         <td class="c">${i + 1}</td>
         <td class="b">${esc(k.nomorPolisi)}</td>
         <td>${esc(k.merk)} ${esc(k.tipe)} (${k.tahun})</td>
         <td class="c ${classPajak}">
-          ${k.pajakBerlakuSampai ? formatTgl(k.pajakBerlakuSampai) : "-"}<br/>
-          <b>(${sisaPajak !== null && sisaPajak < 0 ? "Terlambat " + Math.abs(sisaPajak) + " Hari" : sisaPajak + " Hari"})</b>
+          ${formatTanggalID(k.pajakBerlakuSampai)}<br/>
+          <b>(${esc(pajak.label)})</b>
         </td>
         <td class="c ${classKir}">
-          ${k.kirBerlakuSampai 
-            ? `${formatTgl(k.kirBerlakuSampai)}<br/><b>(${sisaKir !== null && sisaKir < 0 ? "Terlambat " + Math.abs(sisaKir) + " Hari" : sisaKir + " Hari"})</b>` 
-            : "-"
+          ${
+            k.kirBerlakuSampai && kir
+              ? `${formatTanggalID(k.kirBerlakuSampai)}<br/><b>(${esc(kir.label)})</b>`
+              : "-"
           }
         </td>
         <td class="c ${classServis}">
           ${k.odometerSaatIni.toLocaleString("id-ID")} KM<br/>
           <b>(Sisa: ${sisaServis.toLocaleString("id-ID")} KM)</b>
         </td>
-        <td class="c">${esc(String(k.status))}</td>
+        <td class="c">${esc(String(k.status).replaceAll("_", " "))}</td>
       </tr>
     `;
-  }).join("");
+    })
+    .join("");
 
   return `<!DOCTYPE html>
 <html lang="id">
@@ -64,39 +68,40 @@ export function renderLaporanKendaraanHtml(kendaraan: Kendaraan[]): string {
   body { font-family: Arial, Helvetica, sans-serif; font-size: 10px; color: #111; padding: 22px 26px; }
   .b { font-weight: bold; } .c { text-align: center; } .num { text-align: right; font-variant-numeric: tabular-nums; }
   
-  /* Warna Status Alert */
   .merah { color: #dc2626; font-weight: bold; background: #fef2f2; }
   .kuning { color: #d97706; font-weight: bold; background: #fffbeb; }
   .hijau { color: #16a34a; }
   
-  /* Kop Surat ala Laporan Driver */
-  .kop { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px double #111; padding-bottom: 9px; margin-bottom: 20px; }
+  .kop { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px double #111; padding-bottom: 9px; margin-bottom: 20px; }
+  .kop-kiri { display: flex; align-items: center; gap: 10px; }
+  .kop-logo { width: 46px; height: 46px; object-fit: contain; flex-shrink: 0; }
   .kop h1 { font-size: 14px; }
-  .kop .sub { font-size: 9px; color: #444; margin-top: 3px; line-height: 1.5; }
+  .kop .sub { font-size: 9px; color: #444; margin-top: 3px; line-height: 1.5; max-width: 360px; }
   .doc-title { text-align: right; }
   .doc-title h2 { font-size: 15px; letter-spacing: 1px; }
   .doc-title .meta { font-size: 10px; margin-top: 3px; }
 
-  /* Tabel Grid (Excel-like) */
   table.grid { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
   table.grid th, table.grid td { border: 1px solid #cbd5e1; padding: 5px 6px; }
   table.grid thead th { background: #e2e8f0; font-size: 9px; text-align: center; color: #334155; text-transform: uppercase; }
   table.grid tr { page-break-inside: avoid; }
   table.grid tr:nth-child(even) { background: #f8fafc; }
 
-  /* Footer */
   .footer { margin-top: 20px; font-size: 8.5px; color: #777; border-top: 1px solid #ccc; padding-top: 5px; }
 </style>
 </head>
 <body>
   <div class="kop">
-    <div>
-      <h1>${esc(PERUSAHAAN.nama)}</h1>
-      <div class="sub">${esc(PERUSAHAAN.alamat)}<br/>${esc(PERUSAHAAN.telepon)}</div>
+    <div class="kop-kiri">
+      ${logoDataUri ? `<img src="${logoDataUri}" alt="Logo" class="kop-logo" />` : ""}
+      <div>
+        <h1>${esc(PERUSAHAAN.nama)}</h1>
+        <div class="sub">${esc(PERUSAHAAN.alamat)}</div>
+      </div>
     </div>
     <div class="doc-title">
-      <h2>STATUS PAJAK, KIR & SERVIS</h2>
-      <div class="meta">Dicetak: <b>${formatTgl(new Date())}</b></div>
+      <h2>STATUS PAJAK, KIR &amp; SERVIS</h2>
+      <div class="meta">Dicetak: <b>${formatTanggalID(new Date())}</b></div>
     </div>
   </div>
 
@@ -108,7 +113,7 @@ export function renderLaporanKendaraanHtml(kendaraan: Kendaraan[]): string {
         <th style="width:22%">Armada</th>
         <th style="width:18%">Status Pajak</th>
         <th style="width:18%">Status KIR</th>
-        <th style="width:14%">Odometer & Servis</th>
+        <th style="width:14%">Odometer &amp; Servis</th>
         <th style="width:10%">Status</th>
       </tr>
     </thead>

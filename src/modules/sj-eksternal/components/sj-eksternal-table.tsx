@@ -8,6 +8,11 @@ import { DataTable } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
+import {
+  buildDateSearchHaystack,
+  matchDateQueryStrict,
+  matchTokens,
+} from "@/lib/utils/search";
 import { tandaiKembali } from "../actions";
 import { KATEGORI_LABEL } from "../schema";
 import type { CustomerOpsiEksternal, SjEksternalRow } from "../queries";
@@ -45,7 +50,8 @@ export function SjEksternalClient({
 
   const columns: ColumnDef<SjEksternalRow, unknown>[] = [
     {
-      accessorKey: "nomorSj",
+      id: "nomorSj",
+      accessorFn: (r) => `${r.nomorSj} ${r.tanggal} ${r.tanggalISO}`,
       header: "No. SJ Eksternal",
       cell: ({ row }) => (
         <div>
@@ -57,7 +63,9 @@ export function SjEksternalClient({
       ),
     },
     {
-      accessorKey: "kategoriPengirim",
+      id: "kategoriPengirim",
+      accessorFn: (r) =>
+        `${r.namaPengirim} ${r.kategoriPengirim} ${KATEGORI_LABEL[r.kategoriPengirim] ?? ""}`,
       header: "Pengirim",
       cell: ({ row }) => (
         <div>
@@ -69,7 +77,8 @@ export function SjEksternalClient({
       ),
     },
     {
-      accessorKey: "customer",
+      id: "customer",
+      accessorFn: (r) => `${r.customer} ${r.kodeCustomer} ${r.wilayah}`,
       header: "Tujuan",
       cell: ({ row }) => (
         <div>
@@ -157,7 +166,35 @@ export function SjEksternalClient({
       <DataTable
         columns={columns}
         data={filtered}
-        searchPlaceholder="Cari nomor, pengirim, tujuan, barang..."
+        searchPlaceholder="Cari nomor, pengirim, tujuan, barang, atau tgl (24 Nov 2026 / 24/11/2026)..."
+        globalFilterFn={(row, _columnId, filterValue) => {
+          const raw = String(filterValue ?? "").trim();
+          if (!raw) return true;
+
+          const d = row.original;
+          const strictDateMatch = matchDateQueryStrict(raw, d.tanggalISO);
+          if (strictDateMatch !== null) {
+            return strictDateMatch;
+          }
+
+          const kategoriLabel = KATEGORI_LABEL[d.kategoriPengirim] ?? d.kategoriPengirim;
+          const statusLabel = d.status === "DIKEMBALIKAN" ? "Dikembalikan" : "Dibawa";
+          const haystack = [
+            d.nomorSj,
+            d.namaPengirim,
+            d.kategoriPengirim,
+            kategoriLabel,
+            d.customer,
+            d.kodeCustomer,
+            d.wilayah,
+            d.keteranganBarang,
+            d.status,
+            statusLabel,
+            d.dibuatOleh,
+            buildDateSearchHaystack(d.tanggalISO, d.tanggal),
+          ].join(" ");
+          return matchTokens(raw, haystack);
+        }}
       />
 
       <SjEksternalForm

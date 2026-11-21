@@ -7,9 +7,10 @@ import { prisma } from "@/lib/db";
 import { requireDriver } from "@/lib/auth-guard";
 import type { ActionState } from "@/lib/action-state";
 import { simpanFotoBukti } from "@/lib/upload";
+import { statusArmadaBerdasarkanServis } from "@/lib/utils/armada";
+import { toMoney } from "@/lib/utils/date";
 
 class LaporError extends Error {}
-const toMoney = (n: number) => Math.round(n * 100) / 100;
 
 // =====================================================================
 //  ① MULAI PERJALANAN — DITUGASKAN → BERJALAN + timestamp aktual.
@@ -114,7 +115,11 @@ export async function submitLaporan(
     // ---- Trip milik driver ini & sedang BERJALAN ----
     const trip = await prisma.perjalanan.findFirst({
       where: { id: tripId, driverId: session.user.id, status: "BERJALAN" }, // ← SCOPING
-      include: { tujuan: { select: { id: true } }, laporan: true },
+      include: {
+        tujuan: { select: { id: true } },
+        laporan: true,
+        kendaraan: true,
+      },
     });
     if (!trip)
       throw new LaporError("Tugas tidak ditemukan, bukan milik Anda, atau belum dimulai.");
@@ -283,11 +288,36 @@ export async function submitLaporan(
           })),
         });
 
-        // KM akhir dicatat di trip; odometer master BARU di-update saat
-        // admin verifikasi (settlement Sprint 4 — Blueprint 4.5).
+        // Update status trip ke MENUNGGU_VERIFIKASI sekaligus membebaskan
+        // armada & memperbarui odometer agar kendaraan dan driver bisa
+        // langsung ditugaskan kembali tanpa harus menunggu settlement admin.
         await tx.perjalanan.update({
           where: { id: trip.id },
           data: { status: "MENUNGGU_VERIFIKASI", kmAkhir },
+        });
+
+        const odometerBaru = Math.max(trip.kendaraan.odometerSaatIni, kmAkhir);
+        const masihDipakaiTripLain = await tx.perjalanan.count({
+          where: {
+            kendaraanId: trip.kendaraanId,
+            id: { not: trip.id },
+            status: { in: ["DITUGASKAN", "BERJALAN"] },
+          },
+        });
+
+        await tx.kendaraan.update({
+          where: { id: trip.kendaraanId },
+          data: {
+            odometerSaatIni: odometerBaru,
+            status:
+              masihDipakaiTripLain > 0
+                ? "DALAM_PERJALANAN"
+                : statusArmadaBerdasarkanServis({
+                    kmServisTerakhir: trip.kendaraan.kmServisTerakhir,
+                    intervalServisKm: trip.kendaraan.intervalServisKm,
+                    odometerSaatIni: odometerBaru,
+                  }),
+          },
         });
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
@@ -303,5 +333,8 @@ export async function submitLaporan(
   revalidatePath("/tugas");
   revalidatePath("/riwayat");
   revalidatePath("/perjalanan");
+  revalidatePath("/kendaraan");
+  revalidatePath("/verifikasi");
+  revalidatePath("/dashboard");
   return { success: true };
 }

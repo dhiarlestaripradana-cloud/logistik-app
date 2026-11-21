@@ -4,26 +4,40 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronsUpDown, Search } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { formatRupiah } from "@/lib/utils/date";
-import type { CustomerOption } from "../queries";
 
 // =====================================================================
-//  Combobox Customer (Popover + daftar + input search, tanpa Radix):
+//  Combobox Customer Terpadu (Popover + daftar + input search):
 //  ketik nama toko / kode customer / wilayah → daftar terfilter real-time.
-//  Dirancang untuk RATUSAN customer: hasil dibatasi 50 baris teratas.
+//  Dipakai bersama oleh Surat Jalan Internal (dengan tampilan tarif default)
+//  dan Surat Jalan Eksternal (`showTarif={false}`, bersih dari nominal).
 // =====================================================================
 
 const MAKS_HASIL = 50;
+
+export type CustomerComboboxItem = {
+  id: string;
+  kodeCustomer: string;
+  nama: string;
+  wilayah: string;
+  alamat: string;
+  defaultUangSatpam?: number;
+  defaultUangGudang?: number;
+};
 
 export function CustomerCombobox({
   customers,
   value,
   onSelect,
   inputId,
+  showTarif = true,
+  placeholder = "Cari & pilih customer...",
 }: {
-  customers: CustomerOption[];
-  value: string; // customerId terpilih ("" = belum)
+  customers: CustomerComboboxItem[];
+  value: string;
   onSelect: (customerId: string) => void;
   inputId?: string;
+  showTarif?: boolean;
+  placeholder?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -49,14 +63,12 @@ export function CustomerCombobox({
   useEffect(() => {
     if (open) {
       setQuery("");
-      // Fokuskan kolom cari begitu popover terbuka.
       requestAnimationFrame(() => searchRef.current?.focus());
     }
   }, [open]);
 
   return (
     <div className="relative">
-      {/* Trigger */}
       <button
         type="button"
         id={inputId}
@@ -70,14 +82,13 @@ export function CustomerCombobox({
         <span className="truncate">
           {terpilih
             ? `[${terpilih.kodeCustomer}] ${terpilih.nama} — ${terpilih.wilayah}`
-            : "Cari & pilih customer..."}
+            : placeholder}
         </span>
         <ChevronsUpDown size={15} className="shrink-0 text-slate-400" />
       </button>
 
       {open && (
         <>
-          {/* Backdrop: klik di luar = tutup */}
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
 
           <div className="absolute left-0 right-0 z-50 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
@@ -94,7 +105,6 @@ export function CustomerCombobox({
                 onKeyDown={(e) => {
                   if (e.key === "Escape") setOpen(false);
                   if (e.key === "Enter") {
-                    // Enter memilih hasil teratas — mempercepat input massal.
                     e.preventDefault();
                     if (hasil[0]) {
                       onSelect(hasil[0].id);
@@ -139,8 +149,9 @@ export function CustomerCombobox({
                         [{c.kodeCustomer}] {c.nama}
                       </span>
                       <span className="block truncate text-xs text-slate-500">
-                        {c.wilayah} · satpam {formatRupiah(c.defaultUangSatpam)} ·
-                        gudang {formatRupiah(c.defaultUangGudang)}
+                        {showTarif
+                          ? `${c.wilayah} · satpam ${formatRupiah(c.defaultUangSatpam ?? 0)} · gudang ${formatRupiah(c.defaultUangGudang ?? 0)}`
+                          : `${c.wilayah} · ${c.alamat}`}
                       </span>
                     </span>
                   </button>

@@ -9,7 +9,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import type { ActionState } from "@/lib/action-state";
 import { saveKendaraan } from "../actions";
-import { JENIS_BBM, STATUS_KENDARAAN } from "../schema";
+import {
+  JENIS_BBM,
+  JENIS_KENDARAAN,
+  JENIS_KENDARAAN_LABEL,
+  STATUS_KENDARAAN,
+} from "../schema";
 import type { KendaraanDTO } from "../queries";
 
 const bbmLabel: Record<string, string> = {
@@ -60,6 +65,24 @@ export function KendaraanForm({
               placeholder="B 1234 XYZ"
               required
             />
+          </div>
+          <div>
+            <Label htmlFor="jenisKendaraan">Jenis Kendaraan *</Label>
+            <Select
+              id="jenisKendaraan"
+              name="jenisKendaraan"
+              defaultValue={initial?.jenisKendaraan ?? "MOBIL_TRUK"}
+              required
+            >
+              {JENIS_KENDARAAN.map((j) => (
+                <option key={j} value={j}>
+                  {JENIS_KENDARAAN_LABEL[j]}
+                </option>
+              ))}
+            </Select>
+            <p className="mt-1 text-xs text-slate-400">
+              Sepeda Motor otomatis mengeset Uang Satpam &amp; Gudang Rp 0 di Surat Jalan.
+            </p>
           </div>
           <div>
             <Label htmlFor="jenisBbm">Jenis BBM *</Label>

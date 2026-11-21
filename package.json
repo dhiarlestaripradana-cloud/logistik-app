@@ -11,13 +11,15 @@
     "db:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "tsx prisma/seed.ts",
+    "admin:reset-password": "tsx prisma/reset-password.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.7.4",
+    "@hookform/resolvers": "^6.0.2",
     "@node-rs/argon2": "^2.0.2",
     "@prisma/client": "6.19.3",
     "@serwist/next": "^9.0.11",
@@ -31,6 +33,7 @@
     "puppeteer": "^24.0.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
+    "react-hook-form": "^7.91.0",
     "serwist": "^9.0.11",
     "tailwind-merge": "^2.6.0",
     "zod": "^3.24.1"

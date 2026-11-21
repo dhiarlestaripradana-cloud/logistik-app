@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { getTugasUntukLapor } from "@/modules/laporan/queries";
 import { getMasterBbmAktif } from "@/modules/master-bbm/queries";
@@ -13,12 +13,14 @@ export default async function LaporPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  // Query sudah men-scope driverId + status BERJALAN — trip orang lain = 404.
+  // Query sudah men-scope driverId + status BERJALAN.
+  // Jika trip baru saja dikirim (status berubah ke MENUNGGU_VERIFIKASI saat revalidatePath),
+  // redirect halus ke /tugas agar tidak memicu error notFound() di tengah transisi mobile.
   const [tugas, masterBbm] = await Promise.all([
     getTugasUntukLapor(id),
     getMasterBbmAktif(),
   ]);
-  if (!tugas) notFound();
+  if (!tugas) redirect("/tugas?terkirim=1");
 
   return (
     <div className="space-y-3">

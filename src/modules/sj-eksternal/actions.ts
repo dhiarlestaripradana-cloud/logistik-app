@@ -34,6 +34,14 @@ export async function buatSjEksternal(
 
   try {
     await prisma.$transaction(async (tx) => {
+      const cust = await tx.customer.findUnique({
+        where: { id: d.customerId },
+        select: { isActive: true },
+      });
+      if (!cust || !cust.isActive) {
+        throw new Error("Customer tujuan tidak ditemukan atau sudah nonaktif.");
+      }
+
       const nomorSj = await generateNomor(tx, "SJ-EXT");
       await tx.suratJalanEksternal.create({
         data: {
@@ -49,6 +57,9 @@ export async function buatSjEksternal(
       });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   } catch (e) {
+    if (e instanceof Error && e.message.startsWith("Customer tujuan")) {
+      return { error: e.message };
+    }
     return { error: pesanErrorPrisma(e, "membuat Surat Jalan Eksternal") };
   }
 

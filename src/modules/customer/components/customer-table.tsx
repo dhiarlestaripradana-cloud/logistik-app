@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Plus, Pencil } from "lucide-react";
+import { Plus, Pencil, Printer } from "lucide-react";
 import { DataTable } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -80,7 +80,14 @@ export function CustomerTable({ data }: { data: CustomerDTO[] }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-3">
+        <Button
+          variant="outline"
+          onClick={() => window.open("/api/pdf/laporan-customer", "_blank")}
+          className="flex items-center gap-2"
+        >
+          <Printer size={16} /> Cetak PDF Customer
+        </Button>
         <Button onClick={() => { setEditing(null); setFormOpen(true); }}>
           <Plus size={16} /> Tambah Customer
         </Button>

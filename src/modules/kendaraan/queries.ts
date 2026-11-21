@@ -1,17 +1,15 @@
-import dayjs from "dayjs";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { umurKendaraan, TZ_WIB } from "@/lib/utils/date";
 import { statusDokumen, type AlertDokumen } from "@/lib/utils/alerts";
-
-// DTO plain-serializable: Decimal→number, Date→string ISO,
-// plus DERIVED STATE dihitung di sini (umur, alert H-14, sisa KM servis)
-// sesuai Blueprint 4.1–4.3 — tidak ada kolom basi di database.
+import { hitungSisaKmServis } from "@/lib/utils/armada";
+import { formatDateInputWIB, umurKendaraan } from "@/lib/utils/date";
 
 export type KendaraanDTO = {
   id: string;
   nomorPolisi: string;
   merk: string;
   tipe: string;
+  jenisKendaraan: "MOBIL_TRUK" | "SEPEDA_MOTOR";
   jenisBbm: string;
   tahun: number;
   tanggalPembelian: string;
@@ -30,32 +28,53 @@ export type KendaraanDTO = {
   sisaKmServis: number;
 };
 
-const toDateStr = (d: Date) => dayjs(d).tz(TZ_WIB).format("YYYY-MM-DD");
+export async function getKendaraanList(
+  search?: string
+): Promise<KendaraanDTO[]> {
+  const q = search?.trim() ?? "";
+  const where: Prisma.KendaraanWhereInput | undefined = q
+    ? {
+        OR: [
+          { nomorPolisi: { contains: q, mode: "insensitive" } },
+          { merk: { contains: q, mode: "insensitive" } },
+          { tipe: { contains: q, mode: "insensitive" } },
+        ],
+      }
+    : undefined;
 
-export async function getKendaraanList(): Promise<KendaraanDTO[]> {
-  const rows = await prisma.kendaraan.findMany({
-    orderBy: { createdAt: "desc" },
-  });
+  const [rows, jenisRows] = await Promise.all([
+    prisma.kendaraan.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.$queryRaw<Array<{ id: string; jenis_kendaraan: string }>>`
+      SELECT id, jenis_kendaraan::text AS jenis_kendaraan FROM kendaraan
+    `,
+  ]);
+
+  const jenisMap = new Map(jenisRows.map((r) => [r.id, r.jenis_kendaraan]));
 
   return rows.map((k) => ({
     id: k.id,
     nomorPolisi: k.nomorPolisi,
     merk: k.merk,
     tipe: k.tipe,
+    jenisKendaraan:
+      jenisMap.get(k.id) === "SEPEDA_MOTOR" ? "SEPEDA_MOTOR" : "MOBIL_TRUK",
     jenisBbm: k.jenisBbm,
     tahun: k.tahun,
-    tanggalPembelian: toDateStr(k.tanggalPembelian),
+    tanggalPembelian: formatDateInputWIB(k.tanggalPembelian),
     odometerSaatIni: k.odometerSaatIni,
     intervalServisKm: k.intervalServisKm,
     kmServisTerakhir: k.kmServisTerakhir,
     standarKmPerLiter: Number(k.standarKmPerLiter),
-    pajakBerlakuSampai: toDateStr(k.pajakBerlakuSampai),
-    kirBerlakuSampai: k.kirBerlakuSampai ? toDateStr(k.kirBerlakuSampai) : null,
+    pajakBerlakuSampai: formatDateInputWIB(k.pajakBerlakuSampai),
+    kirBerlakuSampai: k.kirBerlakuSampai ? formatDateInputWIB(k.kirBerlakuSampai) : null,
     status: k.status,
     catatan: k.catatan,
     umurLabel: umurKendaraan(k.tanggalPembelian).label,
     pajakAlert: statusDokumen(k.pajakBerlakuSampai),
     kirAlert: k.kirBerlakuSampai ? statusDokumen(k.kirBerlakuSampai) : null,
-    sisaKmServis: k.kmServisTerakhir + k.intervalServisKm - k.odometerSaatIni,
+    sisaKmServis: hitungSisaKmServis(k),
   }));
 }

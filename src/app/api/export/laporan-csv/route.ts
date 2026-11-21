@@ -1,12 +1,13 @@
-import { auth } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth-guard";
 import { buatCsv, getAnalitik, periodeDefault } from "@/modules/analitik/queries";
 
 export const dynamic = "force-dynamic";
 
 // Unduh rekap sebagai CSV (delimiter ; + BOM — terbuka mulus di Excel).
 export async function GET(req: Request) {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "SUPER_ADMIN") {
+  try {
+    await requireAdmin();
+  } catch {
     return new Response("Tidak berwenang.", { status: 401 });
   }
 

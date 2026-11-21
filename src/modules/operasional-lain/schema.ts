@@ -20,18 +20,3 @@ export const operasionalSchema = z.object({
     .number({ invalid_type_error: "Harga satuan harus angka" })
     .positive("Harga satuan harus lebih dari 0"),
 });
-
-export const modalMasukSchema = z.object({
-  tanggal: z.coerce.date({
-    errorMap: () => ({ message: "Tanggal wajib diisi" }),
-  }),
-  nominal: z.coerce
-    .number({ invalid_type_error: "Nominal harus angka" })
-    .positive("Nominal harus lebih dari 0"),
-  pemberi: z
-    .string()
-    .trim()
-    .min(1, "Pemberi dana wajib diisi (mis. nama pemilik/investor)")
-    .max(100),
-  keterangan: z.string().trim().min(3, "Keterangan minimal 3 karakter"),
-});

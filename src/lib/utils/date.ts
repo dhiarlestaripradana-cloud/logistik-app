@@ -23,6 +23,9 @@ export function nowWIB() {
 
 /** Awal hari (00:00) WIB untuk tanggal tertentu — dasar semua perhitungan selisih hari. */
 export function startOfDayWIB(date?: Date | string) {
+  if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date.trim())) {
+    return dayjs.tz(date.trim(), TZ_WIB).startOf("day");
+  }
   return (date ? dayjs(date) : dayjs()).tz(TZ_WIB).startOf("day");
 }
 
@@ -52,6 +55,44 @@ export function umurKendaraan(tanggalPembelian: Date | string): {
 /** Format tanggal Indonesia, mis. "11 Juli 2026". */
 export function formatTanggalID(date: Date | string): string {
   return dayjs(date).tz(TZ_WIB).format("D MMMM YYYY");
+}
+
+/** Format tanggal YYYY-MM-DD di zona WIB (untuk input[type=date] & DTO). */
+export function formatDateInputWIB(date: Date | string): string {
+  return dayjs(date).tz(TZ_WIB).format("YYYY-MM-DD");
+}
+
+/** Format tanggal & waktu ringkas WIB, mis. "11 Jul 2026 · 14.30". */
+export function formatWaktuWIB(date: Date | string): string {
+  return dayjs(date).tz(TZ_WIB).format("D MMM YYYY · HH.mm");
+}
+
+/**
+ * Menghasilkan Date UTC murni (00:00:00Z) berdasarkan tanggal kalender WIB saat ini.
+ * Mencegah pergeseran hari pada kolom PostgreSQL `@db.Date` saat transaksi terjadi
+ * pada dini hari (00:00–06:59 WIB).
+ */
+export function todayDateWIB(): Date {
+  return new Date(`${nowWIB().format("YYYY-MM-DD")}T00:00:00.000Z`);
+}
+
+/**
+ * Konversi string YYYY-MM-DD menjadi Date UTC murni (00:00:00Z) untuk filter kolom `@db.Date`.
+ */
+export function parseDateOnlyUTC(ymd: string): Date {
+  const trimmed = ymd.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return new Date(`${trimmed}T00:00:00.000Z`);
+  }
+  const clean = dayjs(trimmed).tz(TZ_WIB).format("YYYY-MM-DD");
+  return new Date(`${clean}T00:00:00.000Z`);
+}
+
+/** Pembulatan nilai uang 2 desimal (menghindari artefak floating-point). */
+export function toMoney(nominal: unknown): number {
+  const n = typeof nominal === "string" ? parseFloat(nominal) : Number(nominal ?? 0);
+  if (Number.isNaN(n)) return 0;
+  return Math.round(n * 100) / 100;
 }
 
 /** Format rupiah, mis. 463000 → "Rp 463.000". */

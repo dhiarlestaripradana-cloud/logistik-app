@@ -57,6 +57,11 @@ enum JenisBbm {
   LAINNYA
 }
 
+enum JenisKendaraan {
+  MOBIL_TRUK
+  SEPEDA_MOTOR
+}
+
 enum StatusKendaraan {
   TERSEDIA
   DALAM_PERJALANAN
@@ -143,9 +148,9 @@ model User {
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   driverProfile   DriverProfile?
-  perjalananDrive Perjalanan[]      @relation("DriverPerjalanan")
-  perjalananBuat  Perjalanan[]      @relation("AdminPembuat")
-  perjalananVerif Perjalanan[]      @relation("Verifikator")
+  perjalananDrive Perjalanan[]          @relation("DriverPerjalanan")
+  perjalananBuat  Perjalanan[]          @relation("AdminPembuat")
+  perjalananVerif Perjalanan[]          @relation("Verifikator")
   arusKas         ArusKas[]
   operasionalLain OperasionalLain[]
   sjEksternal     SuratJalanEksternal[]
@@ -201,6 +206,7 @@ model Kendaraan {
   nomorPolisi        String          @unique @map("nomor_polisi") @db.VarChar(15)
   merk               String          @db.VarChar(50)
   tipe               String          @db.VarChar(50)
+  jenisKendaraan     JenisKendaraan  @default(MOBIL_TRUK) @map("jenis_kendaraan")
   jenisBbm           JenisBbm        @default(SOLAR) @map("jenis_bbm")
   tahun              Int             @db.SmallInt
   tanggalPembelian   DateTime        @map("tanggal_pembelian") @db.Date
@@ -251,25 +257,25 @@ model Customer {
 // ------------------------- 5. PERJALANAN (Surat Jalan) -------------------------
 
 model Perjalanan {
-  id               String           @id @default(uuid())
-  nomorSj          String           @unique @map("nomor_sj") @db.VarChar(30)
-  kendaraanId      String           @map("kendaraan_id")
-  driverId         String           @map("driver_id")
-  dibuatOleh       String           @map("dibuat_oleh")
-  tanggalBerangkat DateTime         @map("tanggal_berangkat") @db.Timestamptz(6)
+  id                String           @id @default(uuid())
+  nomorSj           String           @unique @map("nomor_sj") @db.VarChar(30)
+  kendaraanId       String           @map("kendaraan_id")
+  driverId          String           @map("driver_id")
+  dibuatOleh        String           @map("dibuat_oleh")
+  tanggalBerangkat  DateTime         @map("tanggal_berangkat") @db.Timestamptz(6)
   // Timestamp aktual saat driver menekan "Mulai Perjalanan" (DITUGASKAN→BERJALAN)
-  berangkatAktualAt DateTime?       @map("berangkat_aktual_at") @db.Timestamptz(6)
-  kmAwal           Int              @map("km_awal")
-  kmAkhir          Int?             @map("km_akhir")
-  uangJalan        Decimal          @map("uang_jalan") @db.Decimal(14, 2)
-  status           StatusPerjalanan @default(DRAFT)
-  totalRealisasi   Decimal?         @map("total_realisasi") @db.Decimal(14, 2)
-  selisih          Decimal?         @db.Decimal(14, 2)
-  catatan          String?          @db.Text
-  verifiedBy       String?          @map("verified_by")
-  verifiedAt       DateTime?        @map("verified_at") @db.Timestamptz(6)
-  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  berangkatAktualAt DateTime?        @map("berangkat_aktual_at") @db.Timestamptz(6)
+  kmAwal            Int              @map("km_awal")
+  kmAkhir           Int?             @map("km_akhir")
+  uangJalan         Decimal          @map("uang_jalan") @db.Decimal(14, 2)
+  status            StatusPerjalanan @default(DRAFT)
+  totalRealisasi    Decimal?         @map("total_realisasi") @db.Decimal(14, 2)
+  selisih           Decimal?         @db.Decimal(14, 2)
+  catatan           String?          @db.Text
+  verifiedBy        String?          @map("verified_by")
+  verifiedAt        DateTime?        @map("verified_at") @db.Timestamptz(6)
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   kendaraan   Kendaraan          @relation(fields: [kendaraanId], references: [id])
   driver      User               @relation("DriverPerjalanan", fields: [driverId], references: [id])
@@ -513,11 +519,166 @@ model LoginThrottle {
 
 model DocumentCounter {
   id       String @id @default(uuid())
-  jenis    String @db.VarChar(10) // "SJ" | "KAS" | "SJ-EXT"
+  jenis    String @db.VarChar(10) // "SJ" | "KAS" | "SJ-EXT" | "SPH"
   tahun    Int
   bulan    Int
   terakhir Int    @default(0)
 
   @@unique([jenis, tahun, bulan])
   @@map("document_counter")
+}
+
+// =============================================================
+//  MODUL TERISOLASI: HPP & PENAWARAN KIMIA (Dynamic B2B Trading)
+//  TERPISAH TOTAL dari ArusKas, OperasionalLain, dan Perjalanan.
+//  Mendukung penjualan Bahan Murni (Trading) maupun
+//  Produk Hasil Racikan (Mixing).
+// =============================================================
+
+// ------------------------- 16. MASTER SUPPLIER (Procurement / Supply Chain) -------------------------
+
+model Supplier {
+  id        String   @id @default(cuid())
+  namaPt    String   @map("nama_pt")
+  pic       String?
+  kontak    String?
+  alamat    String?  @db.Text
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  bahanMurni       BahanMurni[]
+  riwayatHargaLama RiwayatHargaBahan[]
+
+  @@map("suppliers")
+}
+
+// ------------------------- 16b. BAHAN MURNI (Katalog Supplier) -------------------------
+
+model BahanMurni {
+  id            String  @id @default(cuid())
+  kodeBahan     String  @unique @map("kode_bahan")
+  nama          String
+  satuan        String
+  hargaSupplier Decimal @map("harga_supplier") @db.Decimal(12, 2)
+  supplierId    String? @map("supplier_id")
+  isActive      Boolean @default(true) @map("is_active")
+
+  supplier       Supplier?           @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  komponenMixing KomponenMixing[]
+  penawaranItem  PenawaranItem[]
+  riwayatHarga   RiwayatHargaBahan[]
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([isActive])
+  @@index([supplierId])
+  @@map("bahan_murni")
+}
+
+// ------------------------- 16c. RIWAYAT HARGA BAHAN (Price Ledger) -------------------------
+
+model RiwayatHargaBahan {
+  id               String   @id @default(cuid())
+  bahanMurniId     String   @map("bahan_murni_id")
+  hargaLama        Decimal  @map("harga_lama") @db.Decimal(12, 2)
+  supplierIdLama   String?  @map("supplier_id_lama")
+  tanggalPerubahan DateTime @default(now()) @map("tanggal_perubahan") @db.Timestamptz(3)
+
+  bahanMurni   BahanMurni @relation(fields: [bahanMurniId], references: [id], onDelete: Cascade)
+  supplierLama Supplier?  @relation(fields: [supplierIdLama], references: [id], onDelete: SetNull)
+
+  @@index([bahanMurniId])
+  @@index([supplierIdLama])
+  @@index([tanggalPerubahan])
+  @@map("riwayat_harga_bahan")
+}
+
+// ------------------------- 17. PRODUK MIXING (Dapur Racikan) -------------------------
+
+model ProdukMixing {
+  id           String  @id @default(cuid())
+  kodeProduk   String  @unique @map("kode_produk")
+  namaProduk   String  @map("nama_produk")
+  targetVolume Float   @map("target_volume")
+  satuanTarget String  @map("satuan_target")
+  isActive     Boolean @default(true) @map("is_active")
+
+  komponen      KomponenMixing[]
+  penawaranItem PenawaranItem[]
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([isActive])
+  @@map("produk_mixing")
+}
+
+// ------------------------- 18. KOMPONEN MIXING (Resep / BOM) -------------------------
+
+model KomponenMixing {
+  id       String       @id @default(cuid())
+  produkId String       @map("produk_id")
+  produk   ProdukMixing @relation(fields: [produkId], references: [id], onDelete: Cascade)
+  bahanId  String       @map("bahan_id")
+  bahan    BahanMurni   @relation(fields: [bahanId], references: [id], onDelete: Restrict)
+  takaran  Float
+
+  @@unique([produkId, bahanId])
+  @@index([produkId])
+  @@index([bahanId])
+  @@map("komponen_mixing")
+}
+
+// ------------------------- 19. SURAT PENAWARAN (Sales & PDF) -------------------------
+
+model SuratPenawaran {
+  id           String   @id @default(cuid())
+  nomorSurat   String   @unique @map("nomor_surat")
+  namaCustomer String   @map("nama_customer")
+  namaSales    String?  @map("nama_sales")
+  picCustomer  String?  @map("pic_customer")
+  pajakPersen  Float    @default(0) @map("pajak_persen")
+  tanggal      DateTime @default(now()) @db.Date
+  status       String   @default("DRAFT") // "DRAFT" | "DEAL"
+  catatan      String?  @db.Text
+
+  items PenawaranItem[]
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status])
+  @@index([tanggal])
+  @@map("surat_penawaran")
+}
+
+// ------------------------- 20. PENAWARAN ITEM (Line Items B2B) -------------------------
+
+model PenawaranItem {
+  id          String         @id @default(cuid())
+  penawaranId String         @map("penawaran_id")
+  penawaran   SuratPenawaran @relation(fields: [penawaranId], references: [id], onDelete: Cascade)
+
+  produkId String?       @map("produk_id")
+  produk   ProdukMixing? @relation(fields: [produkId], references: [id], onDelete: Restrict)
+
+  bahanMurniId String?     @map("bahan_murni_id")
+  bahanMurni   BahanMurni? @relation(fields: [bahanMurniId], references: [id], onDelete: Restrict)
+
+  namaAlias       String? @map("nama_alias")
+  qty             Float
+  hppSnapshot     Decimal @map("hpp_snapshot") @db.Decimal(12, 2)
+  markupPersen    Float   @map("markup_persen")
+  crnPerUnit      Decimal @default(0) @map("crn_per_unit") @db.Decimal(12, 2)
+  kemasanDariKita Boolean @default(false) @map("kemasan_dari_kita")
+  namaKemasan     String? @map("nama_kemasan")
+  biayaKemasan    Decimal @default(0) @map("biaya_kemasan") @db.Decimal(12, 2)
+  qtyKemasan      Int?    @default(1) @map("qty_kemasan")
+  hargaJualFinal  Decimal @map("harga_jual_final") @db.Decimal(12, 2)
+
+  @@index([penawaranId])
+  @@index([produkId])
+  @@index([bahanMurniId])
+  @@map("penawaran_item")
 }

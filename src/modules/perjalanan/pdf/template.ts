@@ -1,3 +1,4 @@
+import { escapeHtml as esc } from "@/lib/pdf";
 import { formatRupiah } from "@/lib/utils/date";
 import type { PerjalananDetailDTO } from "../queries";
 
@@ -15,9 +16,6 @@ export const PERUSAHAAN = {
   alamat: "Komplek pergudangan, Jl. Sentra Niaga V Jl. Harapan Indah Boulevard, RT.10/RW.8, Pusaka Rakyat, Kec. Tarumajaya, Kabupaten Bekasi, Jawa Barat 17214",
   telepon: ""
 };
-
-const esc = (s: string | null | undefined) =>
-  (s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export function renderSuratJalanHtml(d: PerjalananDetailDTO): string {
   const barisTujuan = d.tujuan

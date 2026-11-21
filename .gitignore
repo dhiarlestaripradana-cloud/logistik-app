@@ -11,3 +11,4 @@ node_modules/
 /public/swe-worker*.js
 docker-compose.override.yml
 data/uploads/
+*.tsbuildinfo

@@ -19,3 +19,13 @@ export const optionalId = z.preprocess(
   (v) => (v === "" || v == null ? undefined : v),
   z.string().uuid().optional()
 );
+
+/** Ekstrak error pertama per path dari ZodError menjadi Record<string, string>. */
+export function extractFieldErrors(error: z.ZodError): Record<string, string> {
+  const fieldErrors: Record<string, string> = {};
+  for (const issue of error.issues) {
+    const key = issue.path.join(".");
+    if (!fieldErrors[key]) fieldErrors[key] = issue.message;
+  }
+  return fieldErrors;
+}

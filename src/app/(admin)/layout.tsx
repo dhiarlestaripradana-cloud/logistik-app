@@ -1,14 +1,18 @@
-import { auth } from "@/lib/auth";
-import { AdminSidebar } from "@/components/admin-sidebar";
+import { redirect } from "next/navigation";
+import { verifyActiveSession } from "@/lib/auth-guard";
+import { AdminSidebar, AdminMobileLogoutButton } from "@/components/admin-sidebar";
 
 export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const session = await auth();
-  const nama = session?.user.nama ?? "Admin";
-  const role = session?.user.role ?? "SUPER_ADMIN";
+  const session = await verifyActiveSession(["SUPER_ADMIN", "OPERASIONAL"]);
+  if (!session) {
+    redirect("/login");
+  }
+  const nama = session.user.nama ?? "Admin";
+  const role = session.user.role ?? "SUPER_ADMIN";
   const navMobile = (
     role === "OPERASIONAL"
       ? [["Operasional", "/operasional"]]
@@ -22,6 +26,11 @@ export default async function AdminLayout({
           ["Driver", "/driver"],
           ["Buku Kas", "/kas"],
           ["Operasional", "/operasional"],
+          ["Supplier", "/master/supplier"],
+          ["Bahan Murni", "/master/bahan-murni"],
+          ["Dapur Mixing", "/master/produk-mixing"],
+          ["Katalog Harga", "/master/katalog-harga"],
+          ["Penawaran", "/penawaran"],
         ]
   ) as Array<[string, string]>;
 
@@ -44,6 +53,7 @@ export default async function AdminLayout({
               {label}
             </a>
           ))}
+          <AdminMobileLogoutButton />
         </div>
 
         <main className="p-4 md:p-8">{children}</main>

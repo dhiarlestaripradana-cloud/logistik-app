@@ -1,10 +1,11 @@
 import { prisma } from "@/lib/db";
-import { formatTanggalID } from "@/lib/utils/date";
+import { formatDateInputWIB, formatTanggalID } from "@/lib/utils/date";
 
 export type SjEksternalRow = {
   id: string;
   nomorSj: string;
   tanggal: string;
+  tanggalISO: string;
   kategoriPengirim: string;
   namaPengirim: string;
   customer: string;
@@ -28,6 +29,7 @@ export async function getSjEksternalList(): Promise<SjEksternalRow[]> {
     id: r.id,
     nomorSj: r.nomorSj,
     tanggal: formatTanggalID(r.tanggal),
+    tanggalISO: formatDateInputWIB(r.tanggal),
     kategoriPengirim: r.kategoriPengirim,
     namaPengirim: r.namaPengirim,
     customer: r.customer.nama,
@@ -81,6 +83,7 @@ export async function getSjEksternalDetail(
     id: r.id,
     nomorSj: r.nomorSj,
     tanggal: formatTanggalID(r.tanggal),
+    tanggalISO: formatDateInputWIB(r.tanggal),
     kategoriPengirim: r.kategoriPengirim,
     namaPengirim: r.namaPengirim,
     customer: r.customer.nama,

@@ -8,21 +8,11 @@ import { pesanErrorPrisma } from "@/lib/prisma-error";
 import { requireAdmin } from "@/lib/auth-guard";
 import type { ActionState } from "@/lib/action-state";
 import { generateNomor } from "@/lib/utils/nomor";
+import { statusArmadaBerdasarkanServis } from "@/lib/utils/armada";
+import { toMoney } from "@/lib/utils/date";
 import { suratJalanSchema } from "./schema";
 
 class TripError extends Error {}
-const toMoney = (n: number) => Math.round(n * 100) / 100;
-
-// Status armada setelah dilepas dari trip (batal / nanti: settle) —
-// dihitung ulang dari aturan servis, karena status sebelumnya tidak disimpan.
-function statusArmadaSetelahLepas(k: {
-  kmServisTerakhir: number;
-  intervalServisKm: number;
-  odometerSaatIni: number;
-}): "TERSEDIA" | "PERLU_SERVIS" {
-  const sisa = k.kmServisTerakhir + k.intervalServisKm - k.odometerSaatIni;
-  return sisa <= 100 ? "PERLU_SERVIS" : "TERSEDIA";
-}
 
 // Guard kelayakan tugas — dipanggil DI DALAM transaksi saat menerbitkan.
 async function pastikanLayakTerbit(
@@ -192,28 +182,32 @@ async function simpanSuratJalan(
             where: { id: d.kendaraanId },
             data: { status: "DALAM_PERJALANAN" },
           });
-          
-          // Lepas armada lama jika saat edit mobilnya diganti
-          if (d.id && statusLama === "DITUGASKAN" && kendaraanLamaId && kendaraanLamaId !== d.kendaraanId) {
-             const kLama = await tx.kendaraan.findUnique({ where: { id: kendaraanLamaId }});
-             if (kLama) {
-                await tx.kendaraan.update({
-                  where: { id: kLama.id },
-                  data: { status: statusArmadaSetelahLepas(kLama) }
-                });
-             }
-          }
-        } else if (d.id && statusLama === "DITUGASKAN") {
-          // Kalau asalnya DITUGASKAN (armada kekunci), tapi admin nyimpennya sebagai "DRAFT" 
-          // (batal terbit sementara), armadanya harus dilepas biar bisa dipake orang lain.
-          if (kendaraanLamaId) {
-            const kLama = await tx.kendaraan.findUnique({ where: { id: kendaraanLamaId }});
-            if (kLama) {
-               await tx.kendaraan.update({
-                 where: { id: kLama.id },
-                 data: { status: statusArmadaSetelahLepas(kLama) }
-               });
-            }
+        }
+
+        // Lepas armada lama jika sebelumnya DITUGASKAN lalu batal terbit (jadi DRAFT)
+        // atau diganti ke armada lain saat edit.
+        const perluLepasArmadaLama =
+          d.id &&
+          statusLama === "DITUGASKAN" &&
+          kendaraanLamaId &&
+          (!terbit || kendaraanLamaId !== d.kendaraanId);
+
+        if (perluLepasArmadaLama && kendaraanLamaId) {
+          const [kLama, masihDipakai] = await Promise.all([
+            tx.kendaraan.findUnique({ where: { id: kendaraanLamaId } }),
+            tx.perjalanan.count({
+              where: {
+                kendaraanId: kendaraanLamaId,
+                id: { not: d.id },
+                status: { in: ["DITUGASKAN", "BERJALAN"] },
+              },
+            }),
+          ]);
+          if (kLama && masihDipakai === 0) {
+            await tx.kendaraan.update({
+              where: { id: kLama.id },
+              data: { status: statusArmadaBerdasarkanServis(kLama) },
+            });
           }
         }
       },
@@ -331,15 +325,24 @@ export async function batalkanSuratJalan(id: string): Promise<ActionState> {
           data: { status: "DIBATALKAN" },
         });
 
-        // Armada hanya perlu dilepas jika trip sempat menguncinya.
+        // Armada hanya perlu dilepas jika trip sempat menguncinya dan tidak ada trip aktif lain.
         if (
           sebelumnya === "DITUGASKAN" &&
           trip.kendaraan.status === "DALAM_PERJALANAN"
         ) {
-          await tx.kendaraan.update({
-            where: { id: trip.kendaraanId },
-            data: { status: statusArmadaSetelahLepas(trip.kendaraan) },
+          const masihDipakai = await tx.perjalanan.count({
+            where: {
+              kendaraanId: trip.kendaraanId,
+              id: { not: id },
+              status: { in: ["DITUGASKAN", "BERJALAN"] },
+            },
           });
+          if (masihDipakai === 0) {
+            await tx.kendaraan.update({
+              where: { id: trip.kendaraanId },
+              data: { status: statusArmadaBerdasarkanServis(trip.kendaraan) },
+            });
+          }
         }
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }

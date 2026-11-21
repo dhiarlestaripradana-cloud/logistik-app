@@ -3,23 +3,26 @@
 import { useState } from "react";
 import {
   ColumnDef,
+  FilterFnOption,
   flexRender,
   getCoreRowModel,
   getFilteredRowModel,
   getPaginationRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 
 // DataTable generik: pencarian global + paginasi (dipakai semua modul master data).
 export function DataTable<TData>({
   columns,
   data,
   searchPlaceholder = "Cari...",
+  globalFilterFn,
 }: {
   columns: ColumnDef<TData, unknown>[];
   data: TData[];
   searchPlaceholder?: string;
+  globalFilterFn?: FilterFnOption<TData>;
 }) {
   const [globalFilter, setGlobalFilter] = useState("");
 
@@ -28,6 +31,7 @@ export function DataTable<TData>({
     columns,
     state: { globalFilter },
     onGlobalFilterChange: setGlobalFilter,
+    ...(globalFilterFn ? { globalFilterFn } : {}),
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
@@ -36,7 +40,7 @@ export function DataTable<TData>({
 
   return (
     <div className="space-y-3">
-      <div className="relative max-w-xs">
+      <div className="relative w-full max-w-md">
         <Search
           size={16}
           className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
@@ -46,8 +50,18 @@ export function DataTable<TData>({
           value={globalFilter}
           onChange={(e) => setGlobalFilter(e.target.value)}
           placeholder={searchPlaceholder}
-          className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+          className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-8 text-sm outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
         />
+        {globalFilter && (
+          <button
+            type="button"
+            onClick={() => setGlobalFilter("")}
+            aria-label="Hapus pencarian"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+          >
+            <X size={15} />
+          </button>
+        )}
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
