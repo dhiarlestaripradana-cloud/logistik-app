@@ -4,6 +4,8 @@ import { formatDateInputWIB, formatTanggalID } from "@/lib/utils/date";
 export type SjEksternalRow = {
   id: string;
   nomorSj: string;
+  cabangId: string | null;
+  cabangNama: string;
   tanggal: string;
   tanggalISO: string;
   kategoriPengirim: string;
@@ -16,9 +18,13 @@ export type SjEksternalRow = {
   dibuatOleh: string;
 };
 
-export async function getSjEksternalList(): Promise<SjEksternalRow[]> {
+export async function getSjEksternalList(
+  cabangId?: string | null
+): Promise<SjEksternalRow[]> {
   const rows = await prisma.suratJalanEksternal.findMany({
+    where: cabangId ? { cabangId } : undefined,
     include: {
+      cabang: { select: { nama: true } },
       customer: { select: { nama: true, kodeCustomer: true, wilayah: true } },
       pembuat: { select: { nama: true } },
     },
@@ -28,6 +34,8 @@ export async function getSjEksternalList(): Promise<SjEksternalRow[]> {
   return rows.map((r) => ({
     id: r.id,
     nomorSj: r.nomorSj,
+    cabangId: r.cabangId,
+    cabangNama: r.cabang?.nama ?? "Bekasi",
     tanggal: formatTanggalID(r.tanggal),
     tanggalISO: formatDateInputWIB(r.tanggal),
     kategoriPengirim: r.kategoriPengirim,
@@ -41,9 +49,6 @@ export async function getSjEksternalList(): Promise<SjEksternalRow[]> {
   }));
 }
 
-// Opsi customer untuk form SJ Eksternal.
-// SENGAJA TANPA defaultUangSatpam/defaultUangGudang — tarif internal tidak
-// relevan (dan dilarang tampil) pada pengiriman armada luar.
 export type CustomerOpsiEksternal = {
   id: string;
   kodeCustomer: string;
@@ -53,12 +58,11 @@ export type CustomerOpsiEksternal = {
 };
 
 export async function getCustomerOpsiEksternal(): Promise<CustomerOpsiEksternal[]> {
-  const rows = await prisma.customer.findMany({
+  return prisma.customer.findMany({
     where: { isActive: true },
     select: { id: true, kodeCustomer: true, nama: true, alamat: true, wilayah: true },
     orderBy: { nama: "asc" },
   });
-  return rows;
 }
 
 export type SjEksternalDetail = SjEksternalRow & {
@@ -73,6 +77,7 @@ export async function getSjEksternalDetail(
   const r = await prisma.suratJalanEksternal.findUnique({
     where: { id },
     include: {
+      cabang: { select: { nama: true } },
       customer: true,
       pembuat: { select: { nama: true } },
     },
@@ -82,6 +87,8 @@ export async function getSjEksternalDetail(
   return {
     id: r.id,
     nomorSj: r.nomorSj,
+    cabangId: r.cabangId,
+    cabangNama: r.cabang?.nama ?? "Bekasi",
     tanggal: formatTanggalID(r.tanggal),
     tanggalISO: formatDateInputWIB(r.tanggal),
     kategoriPengirim: r.kategoriPengirim,

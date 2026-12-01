@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth-guard";
+import { requireAdmin, requireSuperAdmin } from "@/lib/auth-guard";
 import { pesanErrorPrisma } from "@/lib/prisma-error";
 import { parseDateOnlyUTC, todayDateWIB, toMoney } from "@/lib/utils/date";
 import { generateNomor } from "@/lib/utils/nomor";
@@ -20,7 +20,7 @@ import {
 class PenawaranError extends Error {}
 
 export type CreatePenawaranResult =
-  | { success: true; id: string; nomorSurat: string }
+  | { success: true; id: string; nomorSurat: string; nomorKunjungan?: string }
   | { success?: false; error: string };
 
 export type CrudResult = { success: true } | { success?: false; error: string };
@@ -50,7 +50,9 @@ async function buildValidatedPenawaranItemsTx(
   tx: Prisma.TransactionClient,
   items: z.infer<typeof SuratPenawaranSchema>["items"],
   existingHppByBarangKey?: Map<string, number>,
-  isSupplierMode = false
+  isSupplierMode = false,
+  ongkirPerSatuan = 0,
+  existingOngkirByBarangKey?: Map<string, number>
 ) {
   const produkIds = [
     ...new Set(
@@ -177,10 +179,19 @@ async function buildValidatedPenawaranItemsTx(
       };
     }
 
+    const barangKey = produkId
+      ? `PRODUK:${produkId}`
+      : bahanMurniId
+        ? `BAHAN:${bahanMurniId}`
+        : "";
+    const ongkirEfektifItem =
+      existingOngkirByBarangKey?.get(barangKey) ?? ongkirPerSatuan;
+
     const kalkulasi = hitungHargaJualItem({
       hppSnapshot,
       qty: item.qty,
       markupPersen: item.markupPersen,
+      ongkirPerSatuan: ongkirEfektifItem,
       crnPerUnit: item.crnPerUnit,
       kemasanDariKita: item.kemasanDariKita,
       biayaKemasan: item.biayaKemasan,
@@ -194,6 +205,7 @@ async function buildValidatedPenawaranItemsTx(
         qty: Number(item.qty),
         hppSnapshot: kalkulasi.hppSnapshot,
         markupPersen: Number(item.markupPersen),
+        ongkirPerSatuan: kalkulasi.ongkirPerSatuanEfektif,
         crnPerUnit: kalkulasi.crnPerUnitEfektif,
         kemasanDariKita: Boolean(item.kemasanDariKita),
         namaKemasan: item.kemasanDariKita
@@ -286,10 +298,11 @@ async function syncHargaBahanSupplierSaatDealTx(
 export async function createPenawaran(
   rawData: z.infer<typeof SuratPenawaranSchema>
 ): Promise<CreatePenawaranResult> {
+  let ctx;
   try {
-    await requireAdmin();
+    ({ ctx } = await requireAdmin("penawaran"));
   } catch {
-    return { error: "Akses ditolak: hanya Super Admin / Owner yang berwenang." };
+    return { error: "Akses ditolak: Anda tidak berwenang membuat Surat Penawaran." };
   }
 
   const parsed = SuratPenawaranSchema.safeParse(rawData);
@@ -300,14 +313,62 @@ export async function createPenawaran(
   const data = parsed.data;
   const isSupplierMode = data.sumberPerusahaan === "SUPPLIER";
 
+  if (!ctx.isSuperAdmin && isSupplierMode) {
+    return {
+      error: "Akses ditolak: mode negosiasi Supplier khusus untuk Super Admin.",
+    };
+  }
+
   try {
     const hasil = await prisma.$transaction(
       async (tx) => {
+        let effectiveItems = data.items;
+        let effectivePajakPersen = Number(data.pajakPersen ?? 0);
+
+        // Resolve cabang harga (untuk ongkir per satuan — 0 pada mode Nego Supplier)
+        let resolvedCabangHargaId: string | null = null;
+        let ongkirPerSatuan = 0;
+        if (!isSupplierMode) {
+          const requestedCabangId =
+            ctx.cabangId ?? data.cabangHargaId?.trim() ?? null;
+          const cabangHarga = requestedCabangId
+            ? await tx.cabang.findUnique({
+                where: { id: requestedCabangId },
+                select: { id: true, tambahanOngkirPerSatuan: true },
+              })
+            : await tx.cabang.findFirst({
+                where: { isActive: true },
+                orderBy: { createdAt: "asc" },
+                select: { id: true, tambahanOngkirPerSatuan: true },
+              });
+          if (cabangHarga) {
+            resolvedCabangHargaId = cabangHarga.id;
+            ongkirPerSatuan = toMoney(
+              Math.max(0, Number(cabangHarga.tambahanOngkirPerSatuan))
+            );
+          }
+        }
+
+        // Non-SuperAdmin: Margin & PPN 100% dikunci dari pengaturan katalog Super Admin
+        if (!ctx.isSuperAdmin) {
+          const cfg = await tx.pengaturanKatalog.findUnique({
+            where: { id: "default" },
+          });
+          const lockedMargin = Math.max(0, Number(cfg?.globalMarginPersen ?? 10));
+          const lockedPpn = Math.max(0, Number(cfg?.ppnPersen ?? 11));
+          effectiveItems = data.items.map((it) => ({
+            ...it,
+            markupPersen: lockedMargin,
+          }));
+          effectivePajakPersen = effectivePajakPersen > 0 ? lockedPpn : 0;
+        }
+
         const itemsToCreate = await buildValidatedPenawaranItemsTx(
           tx,
-          data.items,
+          effectiveItems,
           undefined,
-          isSupplierMode
+          isSupplierMode,
+          ongkirPerSatuan
         );
 
         const nomorSurat = await generateNomor(tx, "SPH");
@@ -315,13 +376,53 @@ export async function createPenawaran(
           ? parseDateOnlyUTC(data.tanggal)
           : todayDateWIB();
 
+        const shouldLemparSales =
+          !isSupplierMode &&
+          (data.status ?? "DRAFT") === "DRAFT" &&
+          Boolean(data.lemparKeSales?.salesId);
+
+        let targetSales: { id: string; nama: string } | null = null;
+        let targetCustomer: { id: string; nama: string } | null = null;
+        if (shouldLemparSales && data.lemparKeSales) {
+          const [salesRow, custRow] = await Promise.all([
+            tx.user.findUnique({
+              where: { id: data.lemparKeSales.salesId },
+              select: { id: true, nama: true, role: true, isActive: true },
+            }),
+            tx.customer.findFirst({
+              where: {
+                nama: { equals: data.namaCustomer.trim(), mode: "insensitive" },
+                isActive: true,
+              },
+              select: { id: true, nama: true },
+            }),
+          ]);
+          if (!salesRow || salesRow.role !== "SALES" || !salesRow.isActive) {
+            throw new PenawaranError(
+              "Akun Sales yang dipilih tidak valid atau sedang nonaktif."
+            );
+          }
+          if (!custRow) {
+            throw new PenawaranError(
+              `Customer "${data.namaCustomer.trim()}" tidak ditemukan di Master Customer aktif sehingga belum bisa dijadwalkan ke Sales.`
+            );
+          }
+          targetSales = { id: salesRow.id, nama: salesRow.nama };
+          targetCustomer = custRow;
+        }
+
         const created = await tx.suratPenawaran.create({
           data: {
             nomorSurat,
+            cabangHargaId: resolvedCabangHargaId,
             namaCustomer: data.namaCustomer.trim(),
-            namaSales: isSupplierMode ? null : data.namaSales?.trim() || null,
+            namaSales: isSupplierMode
+              ? null
+              : targetSales
+                ? targetSales.nama
+                : data.namaSales?.trim() || null,
             picCustomer: data.picCustomer?.trim() || null,
-            pajakPersen: Number(data.pajakPersen ?? 0),
+            pajakPersen: effectivePajakPersen,
             tanggal: tanggalSurat,
             status: data.status ?? "DRAFT",
             catatan: data.catatan?.trim() || null,
@@ -342,20 +443,45 @@ export async function createPenawaran(
           }
         }
 
-        if ((data.status ?? "DRAFT") === "DEAL") {
+        if (ctx.isSuperAdmin && (data.status ?? "DRAFT") === "DEAL") {
           await syncHargaBahanSupplierSaatDealTx(tx, created.id);
         }
 
-        return created;
+        let nomorKunjungan: string | undefined;
+        if (shouldLemparSales && data.lemparKeSales && targetSales && targetCustomer) {
+          nomorKunjungan = await generateNomor(tx, "KJS");
+          await tx.kunjunganSales.create({
+            data: {
+              nomorKunjungan,
+              salesId: targetSales.id,
+              customerId: targetCustomer.id,
+              dibuatOleh: ctx.userId,
+              sumber: "KANTOR",
+              kategori: "PENAWARAN",
+              tanggalJadwal: parseDateOnlyUTC(data.lemparKeSales.tanggalJadwal),
+              catatanJadwal: data.lemparKeSales.catatanJadwal?.trim() || null,
+              penawaranId: created.id,
+              status: "TERJADWAL",
+            },
+          });
+        }
+
+        return { ...created, nomorKunjungan };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
     );
 
     revalidateModulPenawaran();
+    if (hasil.nomorKunjungan) {
+      revalidatePath("/kunjungan-sales");
+      revalidatePath("/sales");
+      revalidatePath("/dashboard");
+    }
     return {
       success: true,
       id: hasil.id,
       nomorSurat: hasil.nomorSurat,
+      nomorKunjungan: hasil.nomorKunjungan,
     };
   } catch (e) {
     if (e instanceof PenawaranError) {
@@ -369,10 +495,11 @@ export async function updatePenawaran(
   id: string,
   rawData: z.infer<typeof SuratPenawaranSchema>
 ): Promise<CreatePenawaranResult> {
+  let ctx;
   try {
-    await requireAdmin();
+    ({ ctx } = await requireAdmin("penawaran"));
   } catch {
-    return { error: "Akses ditolak: hanya Super Admin / Owner yang berwenang." };
+    return { error: "Akses ditolak: Anda tidak berwenang mengubah Surat Penawaran." };
   }
 
   if (!id || id.trim() === "") {
@@ -387,6 +514,12 @@ export async function updatePenawaran(
   const data = parsed.data;
   const isSupplierMode = data.sumberPerusahaan === "SUPPLIER";
 
+  if (!ctx.isSuperAdmin && isSupplierMode) {
+    return {
+      error: "Akses ditolak: mode negosiasi Supplier khusus untuk Super Admin.",
+    };
+  }
+
   try {
     const hasil = await prisma.$transaction(
       async (tx) => {
@@ -395,11 +528,19 @@ export async function updatePenawaran(
           select: {
             id: true,
             nomorSurat: true,
+            cabangHargaId: true,
+            pajakPersen: true,
+            namaCustomer: true,
+            namaSales: true,
             items: {
               select: {
+                id: true,
                 produkId: true,
                 bahanMurniId: true,
                 hppSnapshot: true,
+                markupPersen: true,
+                ongkirPerSatuan: true,
+                _count: { select: { negoItems: true } },
               },
             },
           },
@@ -408,26 +549,136 @@ export async function updatePenawaran(
           throw new PenawaranError("Surat Penawaran tidak ditemukan.");
         }
 
-        const existingHppByBarangKey = new Map<string, number>();
-        for (const oldItem of existing.items) {
-          if (oldItem.produkId) {
-            existingHppByBarangKey.set(
-              `PRODUK:${oldItem.produkId}`,
-              toMoney(Number(oldItem.hppSnapshot))
-            );
-          } else if (oldItem.bahanMurniId) {
-            existingHppByBarangKey.set(
-              `BAHAN:${oldItem.bahanMurniId}`,
-              toMoney(Number(oldItem.hppSnapshot))
+        const activeKunjungan = await tx.kunjunganSales.findFirst({
+          where: {
+            penawaranId: id,
+            status: {
+              in: [
+                "TERJADWAL",
+                "MENUNGGU_VERIFIKASI_NEGO",
+                "MENUNGGU_VERIFIKASI_BATAL",
+              ],
+            },
+          },
+          select: { nomorKunjungan: true, status: true },
+        });
+        if (activeKunjungan) {
+          throw new PenawaranError(
+            activeKunjungan.status === "MENUNGGU_VERIFIKASI_NEGO"
+              ? `SPH ${existing.nomorSurat} sedang menunggu keputusan Verifikasi Negosiasi Sales (${activeKunjungan.nomorKunjungan}). Selesaikan di menu Kunjungan Sales terlebih dahulu.`
+              : `SPH ${existing.nomorSurat} sedang aktif dipegang Sales pada jadwal ${activeKunjungan.nomorKunjungan}. Batalkan jadwal terlebih dahulu sebelum mengubah isi SPH.`
+          );
+        }
+
+        // Cegah Admin non-SuperAdmin mengedit surat penawaran khusus Nego Supplier
+        if (!ctx.isSuperAdmin && !existing.namaSales) {
+          const [matchSupp, matchCust] = await Promise.all([
+            tx.supplier.findFirst({
+              where: {
+                namaPt: { equals: existing.namaCustomer.trim(), mode: "insensitive" },
+              },
+              select: { id: true },
+            }),
+            tx.customer.findFirst({
+              where: {
+                nama: { equals: existing.namaCustomer.trim(), mode: "insensitive" },
+              },
+              select: { id: true },
+            }),
+          ]);
+          if (matchSupp && !matchCust) {
+            throw new PenawaranError(
+              "Akses ditolak: penawaran negosiasi Supplier hanya dapat diubah oleh Super Admin."
             );
           }
         }
 
+        const existingHppByBarangKey = new Map<string, number>();
+        const existingMarkupByBarangKey = new Map<string, number>();
+        const existingOngkirByBarangKey = new Map<string, number>();
+        for (const oldItem of existing.items) {
+          const key = oldItem.produkId
+            ? `PRODUK:${oldItem.produkId}`
+            : oldItem.bahanMurniId
+              ? `BAHAN:${oldItem.bahanMurniId}`
+              : "";
+          if (!key) continue;
+          existingHppByBarangKey.set(key, toMoney(Number(oldItem.hppSnapshot)));
+          existingMarkupByBarangKey.set(key, Number(oldItem.markupPersen) || 0);
+          existingOngkirByBarangKey.set(
+            key,
+            toMoney(Number(oldItem.ongkirPerSatuan ?? 0))
+          );
+        }
+
+        let effectiveItems = data.items;
+        let effectivePajakPersen = Number(data.pajakPersen ?? 0);
+
+        let resolvedCabangHargaId: string | null = null;
+        let ongkirPerSatuan = 0;
+        if (!isSupplierMode) {
+          const requestedCabangId =
+            ctx.cabangId ?? data.cabangHargaId?.trim() ?? null;
+          const cabangHarga = requestedCabangId
+            ? await tx.cabang.findUnique({
+                where: { id: requestedCabangId },
+                select: { id: true, tambahanOngkirPerSatuan: true },
+              })
+            : await tx.cabang.findFirst({
+                where: { isActive: true },
+                orderBy: { createdAt: "asc" },
+                select: { id: true, tambahanOngkirPerSatuan: true },
+              });
+          if (cabangHarga) {
+            resolvedCabangHargaId = cabangHarga.id;
+            ongkirPerSatuan = toMoney(
+              Math.max(0, Number(cabangHarga.tambahanOngkirPerSatuan))
+            );
+          }
+        }
+
+        const cabangBerubah =
+          (existing.cabangHargaId ?? null) !== (resolvedCabangHargaId ?? null);
+
+        if (!ctx.isSuperAdmin) {
+          const cfg = await tx.pengaturanKatalog.findUnique({
+            where: { id: "default" },
+          });
+          const lockedMargin = Math.max(0, Number(cfg?.globalMarginPersen ?? 10));
+          const lockedPpn = Math.max(0, Number(cfg?.ppnPersen ?? 11));
+          // Pertahankan markup asli untuk item yang sudah ada pada SPH ini (jika cabang harga tidak diubah),
+          // dan gunakan lockedMargin Katalog hanya untuk item baru yang ditambahkan oleh Admin Penawaran.
+          effectiveItems = data.items.map((it) => {
+            const key = it.produkId?.trim()
+              ? `PRODUK:${it.produkId.trim()}`
+              : it.bahanMurniId?.trim()
+                ? `BAHAN:${it.bahanMurniId.trim()}`
+                : "";
+            const preservedMarkup =
+              !cabangBerubah && key && existingMarkupByBarangKey.has(key)
+                ? existingMarkupByBarangKey.get(key)!
+                : lockedMargin;
+            return {
+              ...it,
+              markupPersen: preservedMarkup,
+            };
+          });
+          const savedPpn = Number(existing.pajakPersen ?? 0);
+          effectivePajakPersen =
+            effectivePajakPersen > 0
+              ? savedPpn > 0
+                ? savedPpn
+                : lockedPpn
+              : 0;
+        }
+
         const itemsToCreate = await buildValidatedPenawaranItemsTx(
           tx,
-          data.items,
+          effectiveItems,
           existingHppByBarangKey,
-          isSupplierMode
+          isSupplierMode,
+          ongkirPerSatuan,
+          !cabangBerubah ? existingOngkirByBarangKey : undefined
         );
         const tanggalSurat = data.tanggal
           ? parseDateOnlyUTC(data.tanggal)
@@ -436,34 +687,58 @@ export async function updatePenawaran(
         const updated = await tx.suratPenawaran.update({
           where: { id },
           data: {
+            cabangHargaId: resolvedCabangHargaId,
             namaCustomer: data.namaCustomer.trim(),
             namaSales: isSupplierMode ? null : data.namaSales?.trim() || null,
             picCustomer: data.picCustomer?.trim() || null,
-            pajakPersen: Number(data.pajakPersen ?? 0),
+            pajakPersen: effectivePajakPersen,
             tanggal: tanggalSurat,
             status: data.status ?? "DRAFT",
             catatan: data.catatan?.trim() || null,
-            items: {
-              deleteMany: {},
-            },
           },
           select: { id: true, nomorSurat: true },
         });
 
+        // Update in-place agar ID PenawaranItem lama tetap utuh (mencegah cascade delete
+        // yang menghapus riwayat NegoPenawaranItem pada KunjunganSales).
+        const remainingOld = [...existing.items];
         for (const entry of itemsToCreate) {
-          const itemCreated = await tx.penawaranItem.create({
-            data: {
-              penawaranId: updated.id,
-              ...entry.data,
-            },
-            select: { id: true },
-          });
-          if (entry.namaAlias) {
-            await tx.$executeRaw`UPDATE penawaran_item SET nama_alias = ${entry.namaAlias} WHERE id = ${itemCreated.id}`;
+          const matchIdx = remainingOld.findIndex(
+            (old) =>
+              (entry.data.produkId && old.produkId === entry.data.produkId) ||
+              (entry.data.bahanMurniId &&
+                old.bahanMurniId === entry.data.bahanMurniId)
+          );
+          if (matchIdx >= 0) {
+            const matched = remainingOld.splice(matchIdx, 1)[0]!;
+            await tx.penawaranItem.update({
+              where: { id: matched.id },
+              data: {
+                ...entry.data,
+                namaAlias: entry.namaAlias ?? null,
+              },
+            });
+          } else {
+            await tx.penawaranItem.create({
+              data: {
+                penawaranId: updated.id,
+                ...entry.data,
+                namaAlias: entry.namaAlias ?? null,
+              },
+            });
           }
         }
 
-        if ((data.status ?? "DRAFT") === "DEAL") {
+        for (const removedOld of remainingOld) {
+          if (removedOld._count.negoItems > 0) {
+            throw new PenawaranError(
+              "Item yang sudah memiliki riwayat negosiasi Sales tidak dapat dihapus dari SPH ini (silakan buat SPH baru bila ingin mengganti jenis barang)."
+            );
+          }
+          await tx.penawaranItem.delete({ where: { id: removedOld.id } });
+        }
+
+        if (ctx.isSuperAdmin && (data.status ?? "DRAFT") === "DEAL") {
           await syncHargaBahanSupplierSaatDealTx(tx, updated.id);
         }
 
@@ -487,31 +762,185 @@ export async function updatePenawaran(
   }
 }
 
+export async function lemparSphKeSales(input: {
+  penawaranId: string;
+  salesId: string;
+  tanggalJadwal: string;
+  catatanJadwal?: string;
+}): Promise<
+  | { success: true; nomorKunjungan: string; salesNama: string }
+  | { success?: false; error: string }
+> {
+  let ctx;
+  try {
+    ({ ctx } = await requireAdmin("penawaran"));
+  } catch {
+    return {
+      error: "Akses ditolak: Anda tidak berwenang melempar Surat Penawaran ke Sales.",
+    };
+  }
+
+  if (!input.penawaranId?.trim()) {
+    return { error: "ID Surat Penawaran tidak valid." };
+  }
+  if (!input.salesId?.trim()) {
+    return { error: "Pilih akun Sales terlebih dahulu." };
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.tanggalJadwal ?? "")) {
+    return { error: "Tanggal jadwal kunjungan wajib diisi (YYYY-MM-DD)." };
+  }
+
+  try {
+    const hasil = await prisma.$transaction(
+      async (tx) => {
+        const [sph, sales] = await Promise.all([
+          tx.suratPenawaran.findUnique({
+            where: { id: input.penawaranId.trim() },
+            select: { id: true, nomorSurat: true, namaCustomer: true, status: true },
+          }),
+          tx.user.findUnique({
+            where: { id: input.salesId.trim() },
+            select: { id: true, nama: true, role: true, isActive: true },
+          }),
+        ]);
+
+        if (!sph) {
+          throw new PenawaranError("Surat Penawaran tidak ditemukan.");
+        }
+        if (sph.status !== "DRAFT") {
+          throw new PenawaranError(
+            `SPH ${sph.nomorSurat} berstatus ${sph.status}. Hanya SPH berstatus DRAFT yang bisa dilempar ke Sales.`
+          );
+        }
+        if (!sales || sales.role !== "SALES" || !sales.isActive) {
+          throw new PenawaranError(
+            "Akun Sales tidak valid atau sedang nonaktif."
+          );
+        }
+
+        const customer = await tx.customer.findFirst({
+          where: {
+            nama: { equals: sph.namaCustomer.trim(), mode: "insensitive" },
+            isActive: true,
+          },
+          select: { id: true, nama: true },
+        });
+        if (!customer) {
+          throw new PenawaranError(
+            `Perusahaan "${sph.namaCustomer}" tidak terdaftar di Master Customer aktif (tidak bisa dilempar ke Sales).`
+          );
+        }
+
+        const existingActive = await tx.kunjunganSales.findFirst({
+          where: {
+            penawaranId: sph.id,
+            status: {
+              in: [
+                "TERJADWAL",
+                "MENUNGGU_VERIFIKASI_NEGO",
+                "MENUNGGU_VERIFIKASI_BATAL",
+              ],
+            },
+          },
+          select: { nomorKunjungan: true },
+        });
+        if (existingActive) {
+          throw new PenawaranError(
+            `SPH ${sph.nomorSurat} sudah sedang dijadwalkan di ${existingActive.nomorKunjungan}.`
+          );
+        }
+
+        // Sinkronkan nama sales di SPH agar cocok dengan sales yang turun ke lapangan
+        await tx.suratPenawaran.update({
+          where: { id: sph.id },
+          data: { namaSales: sales.nama },
+        });
+
+        const nomorKunjungan = await generateNomor(tx, "KJS");
+        await tx.kunjunganSales.create({
+          data: {
+            nomorKunjungan,
+            salesId: sales.id,
+            customerId: customer.id,
+            dibuatOleh: ctx.userId,
+            sumber: "KANTOR",
+            kategori: "PENAWARAN",
+            tanggalJadwal: parseDateOnlyUTC(input.tanggalJadwal),
+            catatanJadwal: input.catatanJadwal?.trim() || null,
+            penawaranId: sph.id,
+            status: "TERJADWAL",
+          },
+        });
+
+        return { nomorKunjungan, salesNama: sales.nama };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+    );
+
+    revalidateModulPenawaran();
+    revalidatePath("/kunjungan-sales");
+    revalidatePath("/sales");
+    revalidatePath("/dashboard");
+    return {
+      success: true,
+      nomorKunjungan: hasil.nomorKunjungan,
+      salesNama: hasil.salesNama,
+    };
+  } catch (e) {
+    if (e instanceof PenawaranError) {
+      return { error: e.message };
+    }
+    return { error: pesanErrorPrisma(e, "melempar Surat Penawaran ke Sales") };
+  }
+}
+
 export async function updatePenawaranQuickMeta(
   id: string,
   meta: {
-    status: "DRAFT" | "DEAL";
+    status: "DRAFT" | "DEAL" | "BATAL";
     namaSales?: string;
     picCustomer?: string;
   }
 ): Promise<CrudResult> {
+  let ctx;
   try {
-    await requireAdmin();
+    ({ ctx } = await requireAdmin("penawaran"));
   } catch {
-    return { error: "Akses ditolak: hanya Super Admin yang berwenang." };
+    return { error: "Akses ditolak: Anda tidak berwenang mengubah Surat Penawaran." };
   }
 
   if (!id || id.trim() === "") {
     return { error: "ID Surat Penawaran tidak valid." };
   }
 
-  if (meta.status !== "DRAFT" && meta.status !== "DEAL") {
-    return { error: "Status penawaran harus DRAFT atau DEAL." };
+  if (meta.status !== "DRAFT" && meta.status !== "DEAL" && meta.status !== "BATAL") {
+    return { error: "Status penawaran harus DRAFT, DEAL, atau BATAL." };
   }
 
   try {
     await prisma.$transaction(
       async (tx) => {
+        const activeKunjungan = await tx.kunjunganSales.findFirst({
+          where: {
+            penawaranId: id,
+            status: {
+              in: [
+                "TERJADWAL",
+                "MENUNGGU_VERIFIKASI_NEGO",
+                "MENUNGGU_VERIFIKASI_BATAL",
+              ],
+            },
+          },
+          select: { nomorKunjungan: true, status: true },
+        });
+        if (activeKunjungan) {
+          throw new PenawaranError(
+            activeKunjungan.status === "MENUNGGU_VERIFIKASI_NEGO"
+              ? `SPH ini sedang menunggu keputusan Verifikasi Negosiasi Sales (${activeKunjungan.nomorKunjungan}). Selesaikan di menu Kunjungan Sales terlebih dahulu.`
+              : `SPH ini sedang aktif dipegang Sales pada jadwal ${activeKunjungan.nomorKunjungan}. Batalkan jadwal terlebih dahulu sebelum mengubah status SPH.`
+          );
+        }
+
         await tx.suratPenawaran.update({
           where: { id },
           data: {
@@ -521,17 +950,21 @@ export async function updatePenawaranQuickMeta(
           },
         });
 
-        if (meta.status === "DEAL") {
+        if (ctx.isSuperAdmin && meta.status === "DEAL") {
           await syncHargaBahanSupplierSaatDealTx(tx, id);
         }
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
     );
   } catch (e) {
+    if (e instanceof PenawaranError) {
+      return { error: e.message };
+    }
     return { error: pesanErrorPrisma(e, "memperbarui status Surat Penawaran") };
   }
 
   revalidateModulPenawaran();
+  revalidatePath("/kunjungan-sales");
   return { success: true };
 }
 
@@ -543,7 +976,7 @@ export async function saveSupplier(
   rawData: z.infer<typeof SupplierSchema>
 ): Promise<CrudResult> {
   try {
-    await requireAdmin();
+    await requireAdmin("supplier");
   } catch {
     return { error: "Akses ditolak: hanya Super Admin yang berwenang." };
   }
@@ -599,7 +1032,7 @@ export async function saveSupplier(
 
 export async function deleteSupplier(id: string): Promise<CrudResult> {
   try {
-    await requireAdmin();
+    await requireAdmin("supplier");
   } catch {
     return { error: "Akses ditolak: hanya Super Admin yang berwenang." };
   }
@@ -655,7 +1088,7 @@ export async function saveBahanMurni(
   rawData: z.infer<typeof BahanMurniSchema>
 ): Promise<CrudResult> {
   try {
-    await requireAdmin();
+    await requireAdmin("bahan_murni");
   } catch {
     return { error: "Akses ditolak: hanya Super Admin yang berwenang." };
   }
@@ -745,7 +1178,7 @@ export const saveBahanMentah = saveBahanMurni;
  */
 export async function deleteBahanMurni(id: string): Promise<CrudResult> {
   try {
-    await requireAdmin();
+    await requireAdmin("bahan_murni");
   } catch {
     return { error: "Akses ditolak: hanya Super Admin yang berwenang." };
   }
@@ -797,7 +1230,7 @@ export async function saveProdukMixing(
   rawData: z.infer<typeof ProdukMixingSchema>
 ): Promise<CrudResult> {
   try {
-    await requireAdmin();
+    await requireAdmin("produk_mixing");
   } catch {
     return { error: "Akses ditolak: hanya Super Admin yang berwenang." };
   }
@@ -900,7 +1333,7 @@ export async function saveProdukMixing(
  */
 export async function deleteProdukMixing(id: string): Promise<CrudResult> {
   try {
-    await requireAdmin();
+    await requireAdmin("produk_mixing");
   } catch {
     return { error: "Akses ditolak: hanya Super Admin yang berwenang." };
   }
@@ -939,5 +1372,75 @@ export async function deleteProdukMixing(id: string): Promise<CrudResult> {
   }
 
   revalidateModulPenawaran();
+  return { success: true };
+}
+
+/**
+ * Simpan & Kunci pengaturan Global Margin (%) dan PPN (%) untuk Katalog Harga
+ * dan Surat Penawaran milik Admin non-SuperAdmin.
+ * Eksklusif SUPER_ADMIN.
+ */
+export async function simpanPengaturanKatalog(input: {
+  globalMarginPersen: number;
+  ppnPersen: number;
+  cabangId?: string;
+  tambahanOngkirPerSatuan?: number;
+}): Promise<CrudResult> {
+  let ctx;
+  try {
+    ctx = await requireSuperAdmin();
+  } catch {
+    return {
+      error: "Akses ditolak: hanya Super Admin yang boleh mengunci margin & PPN katalog.",
+    };
+  }
+
+  const margin = Number(input.globalMarginPersen);
+  const ppn = Number(input.ppnPersen);
+  const ongkir =
+    input.tambahanOngkirPerSatuan !== undefined
+      ? toMoney(Number(input.tambahanOngkirPerSatuan))
+      : undefined;
+
+  if (!Number.isFinite(margin) || margin < 0 || margin > 500) {
+    return { error: "Global Margin (%) harus berada di antara 0% sampai 500%." };
+  }
+  if (!Number.isFinite(ppn) || ppn < 0 || ppn > 100) {
+    return { error: "PPN (%) harus berada di antara 0% sampai 100%." };
+  }
+  if (ongkir !== undefined && (!Number.isFinite(ongkir) || ongkir < 0)) {
+    return { error: "Tambahan ongkir per satuan tidak boleh kurang dari Rp 0." };
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.pengaturanKatalog.upsert({
+        where: { id: "default" },
+        create: {
+          id: "default",
+          globalMarginPersen: margin,
+          ppnPersen: ppn,
+          updatedByNama: ctx.nama,
+        },
+        update: {
+          globalMarginPersen: margin,
+          ppnPersen: ppn,
+          updatedByNama: ctx.nama,
+        },
+      });
+
+      if (input.cabangId && ongkir !== undefined) {
+        await tx.cabang.update({
+          where: { id: input.cabangId },
+          data: { tambahanOngkirPerSatuan: ongkir },
+        });
+      }
+    });
+  } catch (e) {
+    return { error: pesanErrorPrisma(e, "menyimpan pengaturan katalog harga") };
+  }
+
+  revalidateModulPenawaran();
+  revalidatePath("/master-cabang");
   return { success: true };
 }

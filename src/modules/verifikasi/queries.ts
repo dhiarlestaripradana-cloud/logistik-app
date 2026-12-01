@@ -69,6 +69,8 @@ export function hitungRekonsiliasiTrip(
 export type AntrianVerifikasiDTO = {
   id: string;
   nomorSj: string;
+  cabangId: string | null;
+  cabangNama: string;
   driver: string;
   kendaraan: string;
   tanggalBerangkat: string;
@@ -77,10 +79,16 @@ export type AntrianVerifikasiDTO = {
   totalBiayaDriver: number;
 };
 
-export async function getAntrianVerifikasi(): Promise<AntrianVerifikasiDTO[]> {
+export async function getAntrianVerifikasi(
+  cabangId?: string | null
+): Promise<AntrianVerifikasiDTO[]> {
   const rows = await prisma.perjalanan.findMany({
-    where: { status: "MENUNGGU_VERIFIKASI" },
+    where: {
+      status: "MENUNGGU_VERIFIKASI",
+      ...(cabangId ? { cabangId } : {}),
+    },
     include: {
+      cabang: { select: { nama: true } },
       driver: { select: { nama: true } },
       kendaraan: { select: { nomorPolisi: true } },
       laporan: { select: { totalBiayaDriver: true, submittedAt: true } },
@@ -91,6 +99,8 @@ export async function getAntrianVerifikasi(): Promise<AntrianVerifikasiDTO[]> {
   return rows.map((p) => ({
     id: p.id,
     nomorSj: p.nomorSj,
+    cabangId: p.cabangId,
+    cabangNama: p.cabang?.nama ?? "Bekasi",
     driver: p.driver.nama,
     kendaraan: p.kendaraan.nomorPolisi,
     tanggalBerangkat: formatTanggalID(p.tanggalBerangkat),
@@ -115,6 +125,8 @@ export type BiayaRowDTO = {
 export type DetailVerifikasiDTO = {
   id: string;
   nomorSj: string;
+  cabangId: string | null;
+  cabangNama: string;
   status: string;
   driver: string;
   kendaraan: string;
@@ -158,6 +170,7 @@ export async function getDetailVerifikasi(
   const p = await prisma.perjalanan.findFirst({
     where: { id, status: "MENUNGGU_VERIFIKASI" },
     include: {
+      cabang: { select: { nama: true } },
       driver: { select: { nama: true } },
       kendaraan: true,
       tujuan: { include: { customer: true }, orderBy: { urutan: "asc" } },
@@ -201,6 +214,8 @@ export async function getDetailVerifikasi(
   return {
     id: p.id,
     nomorSj: p.nomorSj,
+    cabangId: p.cabangId,
+    cabangNama: p.cabang?.nama ?? "Bekasi",
     status: p.status,
     driver: p.driver.nama,
     kendaraan: `${p.kendaraan.nomorPolisi} · ${p.kendaraan.merk} ${p.kendaraan.tipe}`,

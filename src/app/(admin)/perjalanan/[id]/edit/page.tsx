@@ -1,4 +1,6 @@
 import { notFound, redirect } from "next/navigation";
+import { assertCabangAccess, requirePagePermission } from "@/lib/auth-guard";
+import { getCabangAktifOptions } from "@/modules/cabang/queries";
 import { getFormOptions, getPerjalananDetail } from "@/modules/perjalanan/queries";
 import { PerjalananForm } from "@/modules/perjalanan/components/perjalanan-form";
 
@@ -9,20 +11,28 @@ export default async function EditPerjalananPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const ctx = await requirePagePermission("perjalanan");
   const { id } = await params;
   const detail = await getPerjalananDetail(id);
-  
+
   if (!detail) notFound();
-  
-  // 👇 INI YANG KITA JEBOL: DRAFT dan DITUGASKAN boleh diedit!
+  try {
+    assertCabangAccess(ctx, detail.cabangId);
+  } catch {
+    notFound();
+  }
+
   if (detail.status !== "DRAFT" && detail.status !== "DITUGASKAN") {
     redirect(`/perjalanan/${id}`);
   }
 
-  const options = await getFormOptions({
-    kendaraanId: detail.kendaraanId,
-    driverId: detail.driverId,
-  });
+  const [options, cabangs] = await Promise.all([
+    getFormOptions({
+      kendaraanId: detail.kendaraanId,
+      driverId: detail.driverId,
+    }),
+    ctx.cabangId === null ? getCabangAktifOptions() : Promise.resolve([]),
+  ]);
 
   return (
     <div className="space-y-2">
@@ -34,7 +44,12 @@ export default async function EditPerjalananPage({
         armada &amp; driver dijalankan ulang saat diterbitkan.
       </p>
       <div className="pt-4">
-        <PerjalananForm options={options} initial={detail} />
+        <PerjalananForm
+          options={options}
+          initial={detail}
+          cabangs={cabangs}
+          lockedCabangNama={ctx.cabangNama}
+        />
       </div>
     </div>
   );

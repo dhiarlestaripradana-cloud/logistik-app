@@ -1,7 +1,17 @@
 import { prisma } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth-guard";
-import { escapeHtml as esc, getLogoDataUri, htmlToPdf } from "@/lib/pdf";
-import { formatRupiah, formatTanggalID, toMoney } from "@/lib/utils/date";
+import { requireAdmin, verifyActiveSession } from "@/lib/auth-guard";
+import {
+  buildFilterPdfFilename,
+  escapeHtml as esc,
+  getLogoDataUri,
+  htmlToPdf,
+} from "@/lib/pdf";
+import {
+  formatDateInputWIB,
+  formatRupiah,
+  formatTanggalID,
+  toMoney,
+} from "@/lib/utils/date";
 import { PERUSAHAAN } from "@/modules/perjalanan/pdf/template";
 
 export const dynamic = "force-dynamic";
@@ -9,26 +19,44 @@ export const dynamic = "force-dynamic";
 // =====================================================================
 //  API ROUTE: CETAK PDF SURAT PENAWARAN HARGA (B2B OBFUSCATED)
 //  Endpoint : GET /api/penawaran/[id]/pdf
-//  Proteksi : Khusus SUPER_ADMIN (Owner)
-//  Kebijakan Obfuscation B2B:
-//   - Tanpa subtitle "CHEMICAL TRADING, INDUSTRIAL MIXING & DISTRIBUTION"
-//   - Tanpa detail kemasan (baik dari kita maupun wadah customer)
-//   - Harga satuan di tabel = hargaJualFinal / qty (markup, biaya kemasan,
-//     dan CRN sudah melebur rahasia ke dalam 1 angka harga satuan)
-//   - Tanpa baris PPN di kotak summary bawah (hanya Subtotal & GRAND TOTAL)
+//  Proteksi : SUPER_ADMIN, ADMIN berizin penawaran, atau SALES aktif
+//             (khusus SPH customer, terisolasi dari HPP/margin).
 // =====================================================================
 
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
+
+  let authorized = false;
+  let salesUserId: string | null = null;
   try {
-    await requireAdmin();
+    await requireAdmin("penawaran");
+    authorized = true;
   } catch {
+    const salesSession = await verifyActiveSession(["SALES"]);
+    if (salesSession) {
+      authorized = true;
+      salesUserId = salesSession.user.id;
+    }
+  }
+  if (!authorized) {
     return new Response("Tidak berwenang.", { status: 401 });
   }
 
-  const { id } = await params;
+  if (salesUserId) {
+    const milikSales = await prisma.kunjunganSales.findFirst({
+      where: { penawaranId: id, salesId: salesUserId },
+      select: { id: true },
+    });
+    if (!milikSales) {
+      return new Response(
+        "Akses ditolak: Surat Penawaran ini tidak tertaut pada jadwal kunjungan Anda.",
+        { status: 403 }
+      );
+    }
+  }
 
   const penawaran = await prisma.suratPenawaran.findUnique({
     where: { id },
@@ -51,6 +79,13 @@ export async function GET(
   >`SELECT id, nama_alias FROM penawaran_item WHERE penawaran_id = ${id}`;
   const aliasMap = new Map(rawAliases.map((a) => [a.id, a.nama_alias]));
 
+  const pajakPersen = Number(penawaran.pajakPersen) || 0;
+  // Berlaku seragam untuk Super Admin maupun Admin Penawaran:
+  // Jika Include PPN (pajakPersen > 0), seluruh harga item & total langsung tampil
+  // dalam nominal Include PPN tanpa baris Subtotal (Exclude PPN).
+  const mergePpnToRows = pajakPersen > 0;
+  const ppnMultiplier = mergePpnToRows ? 1 + pajakPersen / 100 : 1;
+
   const rows = penawaran.items.map((item, idx) => {
     const namaAsli =
       item.produk?.namaProduk ?? item.bahanMurni?.nama ?? "Item Tanpa Nama";
@@ -63,8 +98,8 @@ export async function GET(
       item.produk?.satuanTarget ?? item.bahanMurni?.satuan ?? "Satuan";
 
     const qty = Number(item.qty) || 0;
-    const totalHargaBaris = toMoney(Number(item.hargaJualFinal));
-    // Harga satuan melebur: (HPP + Markup + Kemasan + CRN) / qty
+    const totalHargaBaris = toMoney(Number(item.hargaJualFinal) * ppnMultiplier);
+    // Harga satuan melebur: (HPP + Markup + Ongkir Cabang + Kemasan + CRN) [+ PPN jika Include PPN] / qty
     const hargaSatuan = qty > 0 ? toMoney(totalHargaBaris / qty) : 0;
 
     return {
@@ -77,12 +112,9 @@ export async function GET(
     };
   });
 
-  const subtotal = toMoney(
+  const grandTotal = toMoney(
     rows.reduce((sum, r) => sum + r.totalHargaBaris, 0)
   );
-  const pajakPersen = Number(penawaran.pajakPersen) || 0;
-  const nominalPajak = toMoney(subtotal * (pajakPersen / 100));
-  const grandTotal = toMoney(subtotal + nominalPajak);
 
   const barisTabelHtml = rows
     .map(
@@ -100,12 +132,19 @@ export async function GET(
     .join("");
 
   const logoDataUri = getLogoDataUri();
+  const tanggalIso = formatDateInputWIB(penawaran.tanggal);
+  const safeFilename = buildFilterPdfFilename(
+    "Surat-Penawaran",
+    [penawaran.nomorSurat, penawaran.namaCustomer],
+    { dari: tanggalIso, sampai: tanggalIso }
+  );
+  const titleWithoutExt = safeFilename.replace(/\.pdf$/i, "");
 
   const html = `<!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="utf-8" />
-<title>Surat Penawaran ${esc(penawaran.nomorSurat)}</title>
+<title>${esc(titleWithoutExt)}</title>
 <style>
   @page {
     size: A4 portrait;
@@ -445,10 +484,6 @@ export async function GET(
 
     <div class="summary-box">
       <table class="summary-table">
-        <tr class="sub-row">
-          <td>Subtotal</td>
-          <td class="r num b">${formatRupiah(subtotal)}</td>
-        </tr>
         <tr class="grand-row">
           <td>GRAND TOTAL</td>
           <td class="r num">${formatRupiah(grandTotal)}</td>
@@ -492,12 +527,13 @@ export async function GET(
 
   try {
     const pdfBytes = await htmlToPdf(html, { landscape: false });
-    const safeFilename = `Penawaran-${penawaran.nomorSurat.replaceAll("/", "-")}.pdf`;
 
     return new Response(Buffer.from(pdfBytes), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `inline; filename="${safeFilename}"`,
+        "Content-Disposition": `inline; filename="${safeFilename}"; filename*=UTF-8''${encodeURIComponent(
+          safeFilename
+        )}`,
         "Cache-Control": "no-store",
       },
     });

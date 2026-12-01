@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import puppeteer, { type Browser } from "puppeteer";
-import { requireAdmin } from "@/lib/auth-guard";
+import { requireAdmin, type ActiveAdminContext } from "@/lib/auth-guard";
+import type { PermissionKey } from "@/lib/permissions";
 
 export function escapeHtml(s: string | null | undefined): string {
   return (s ?? "")
@@ -165,26 +166,103 @@ export async function htmlToPdf(
   }
 }
 
+export type PdfRenderResult =
+  | string
+  | { html: string; filename?: string }
+  | Response;
+
+export function slugifyFilenamePart(raw: string | null | undefined): string {
+  return (raw ?? "")
+    .trim()
+    .replace(/[\/\\:*?"<>|]+/g, "-")
+    .replace(/\s+/g, "-")
+    .replace(/[^A-Za-z0-9._()-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+export function buildFilterPdfFilename(
+  prefix: string,
+  filterParts: Array<string | null | undefined>,
+  periode?: { dari?: string | null; sampai?: string | null }
+): string {
+  const cleanFilters = filterParts
+    .map((p) => slugifyFilenamePart(p))
+    .filter(Boolean);
+
+  const chunks: string[] = [slugifyFilenamePart(prefix) || "Laporan"];
+  if (cleanFilters.length > 0) {
+    chunks.push(cleanFilters.join("_"));
+  }
+
+  const dari = slugifyFilenamePart(periode?.dari);
+  const sampai = slugifyFilenamePart(periode?.sampai);
+  if (dari && sampai) {
+    chunks.push(dari === sampai ? dari : `${dari}_sd_${sampai}`);
+  } else if (dari) {
+    chunks.push(`dari_${dari}`);
+  } else if (sampai) {
+    chunks.push(`sd_${sampai}`);
+  }
+
+  return `${chunks.join("_")}.pdf`;
+}
+
+function normalizePdfFilename(name: string): string {
+  const trimmed = name.trim().replace(/[\/\\:*?"<>|\r\n]+/g, "-");
+  const base = trimmed.toLowerCase().endsWith(".pdf")
+    ? trimmed.slice(0, -4)
+    : trimmed;
+  const safeBase =
+    base.replace(/\s+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "") ||
+    "dokumen";
+  return `${safeBase}.pdf`;
+}
+
 export async function servePdfResponse(opts: {
   filename: string;
   landscape?: boolean;
-  renderHtml: () => Promise<string | Response> | string | Response;
+  permission?: PermissionKey;
+  renderHtml: (
+    ctx: ActiveAdminContext
+  ) => Promise<PdfRenderResult> | PdfRenderResult;
 }): Promise<Response> {
+  let ctx: ActiveAdminContext;
   try {
-    await requireAdmin();
+    const authRes = await requireAdmin(opts.permission);
+    ctx = authRes.ctx;
   } catch {
     return new Response("Tidak berwenang.", { status: 401 });
   }
 
   try {
-    const htmlOrRes = await opts.renderHtml();
-    if (htmlOrRes instanceof Response) return htmlOrRes;
+    const rendered = await opts.renderHtml(ctx);
+    if (rendered instanceof Response) return rendered;
 
-    const pdf = await htmlToPdf(htmlOrRes, { landscape: opts.landscape });
+    const rawHtml = typeof rendered === "string" ? rendered : rendered.html;
+    const chosenName =
+      typeof rendered === "object" && rendered.filename
+        ? rendered.filename
+        : opts.filename;
+    const finalFilename = normalizePdfFilename(chosenName);
+    const titleWithoutExt = finalFilename.replace(/\.pdf$/i, "");
+
+    // Sinkronkan <title> dokumen HTML dengan nama file dinamis agar judul tab browser
+    // dan default Save As di PDF viewer sama-sama mengikuti nama hasil filter.
+    const htmlWithTitle = /<title>[\s\S]*?<\/title>/i.test(rawHtml)
+      ? rawHtml.replace(
+          /<title>[\s\S]*?<\/title>/i,
+          `<title>${escapeHtml(titleWithoutExt)}</title>`
+        )
+      : rawHtml;
+
+    const pdf = await htmlToPdf(htmlWithTitle, { landscape: opts.landscape });
     return new Response(Buffer.from(pdf), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `inline; filename="${opts.filename}"`,
+        "Content-Disposition": `inline; filename="${finalFilename}"; filename*=UTF-8''${encodeURIComponent(
+          finalFilename
+        )}`,
         "Cache-Control": "no-store",
       },
     });
@@ -195,15 +273,18 @@ export async function servePdfResponse(opts: {
 }
 
 export async function serveHtmlPreviewResponse(
-  renderHtml: () => Promise<string | Response> | string | Response
+  renderHtml: (ctx: ActiveAdminContext) => Promise<string | Response> | string | Response,
+  permission?: PermissionKey
 ): Promise<Response> {
+  let ctx: ActiveAdminContext;
   try {
-    await requireAdmin();
+    const authRes = await requireAdmin(permission);
+    ctx = authRes.ctx;
   } catch {
     return new Response("Tidak berwenang.", { status: 401 });
   }
 
-  const htmlOrRes = await renderHtml();
+  const htmlOrRes = await renderHtml(ctx);
   if (htmlOrRes instanceof Response) return htmlOrRes;
 
   return new Response(htmlOrRes, {

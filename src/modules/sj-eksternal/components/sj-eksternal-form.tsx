@@ -12,15 +12,20 @@ import { buatSjEksternal } from "../actions";
 import { KATEGORI_LABEL, KATEGORI_PENGIRIM } from "../schema";
 import type { CustomerOpsiEksternal } from "../queries";
 import { CustomerComboboxEksternal } from "./customer-combobox-eksternal";
+import type { CabangOption } from "@/modules/cabang/queries";
 
 export function SjEksternalForm({
   open,
   onClose,
   customers,
+  cabangs,
+  lockedCabangNama,
 }: {
   open: boolean;
   onClose: () => void;
   customers: CustomerOpsiEksternal[];
+  cabangs?: CabangOption[];
+  lockedCabangNama?: string | null;
 }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     buatSjEksternal,
@@ -42,6 +47,24 @@ export function SjEksternalForm({
       <form action={formAction} className="space-y-4">
         {/* customerId dari combobox — dikirim lewat hidden field */}
         <input type="hidden" name="customerId" value={customerId} />
+
+        {!lockedCabangNama && cabangs && cabangs.length > 0 && (
+          <div>
+            <Label htmlFor="sjeks-cabangId">Cabang *</Label>
+            <Select id="sjeks-cabangId" name="cabangId" defaultValue={cabangs[0]?.id ?? ""} required>
+              {cabangs.map((c) => (
+                <option key={c.id} value={c.id}>
+                  Cabang {c.nama} ({c.kode})
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
+        {lockedCabangNama && (
+          <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            SJ Eksternal diterbitkan untuk <b>Cabang {lockedCabangNama}</b>.
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-4">
           <div>

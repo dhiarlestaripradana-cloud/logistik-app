@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionalId } from "@/lib/utils/zod";
 
 export const KATEGORI_PENGIRIM = ["SALES", "OJOL", "EKSPEDISI"] as const;
 
@@ -12,6 +13,7 @@ export const KATEGORI_LABEL: Record<string, string> = {
 // SJ Eksternal murni dokumen pengantar barang — kasbon/uang jalan/satpam/gudang
 // adalah wilayah Perjalanan internal dan tidak boleh bocor ke sini.
 export const sjEksternalSchema = z.object({
+  cabangId: optionalId,
   tanggal: z.coerce.date({
     errorMap: () => ({ message: "Tanggal wajib diisi" }),
   }),

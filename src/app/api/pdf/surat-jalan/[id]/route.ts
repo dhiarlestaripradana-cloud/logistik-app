@@ -1,4 +1,5 @@
-import { servePdfResponse } from "@/lib/pdf";
+import { assertCabangAccess } from "@/lib/auth-guard";
+import { buildFilterPdfFilename, servePdfResponse } from "@/lib/pdf";
 import { getPerjalananDetail } from "@/modules/perjalanan/queries";
 import { renderSuratJalanHtml } from "@/modules/perjalanan/pdf/template";
 
@@ -13,12 +14,28 @@ export async function GET(
 
   return servePdfResponse({
     filename: `surat-jalan-${id}.pdf`,
-    renderHtml: async () => {
+    permission: "perjalanan",
+    renderHtml: async (ctx) => {
       const detail = await getPerjalananDetail(id);
       if (!detail) {
         return new Response("Surat Jalan tidak ditemukan.", { status: 404 });
       }
-      return renderSuratJalanHtml(detail);
+      try {
+        assertCabangAccess(ctx, detail.cabangId);
+      } catch {
+        return new Response("Akses ditolak: Surat Jalan milik cabang lain.", { status: 403 });
+      }
+      return {
+        html: renderSuratJalanHtml(detail),
+        filename: buildFilterPdfFilename(
+          "Surat-Jalan",
+          [detail.nomorSj, detail.driverNama],
+          {
+            dari: detail.tanggalBerangkatInput,
+            sampai: detail.tanggalBerangkatInput,
+          }
+        ),
+      };
     },
   });
 }

@@ -1,5 +1,9 @@
-import { servePdfResponse } from "@/lib/pdf";
-import { getLaporanAuditParkir } from "@/modules/analitik/queries";
+import { resolveCabangScope } from "@/lib/auth-guard";
+import { buildFilterPdfFilename, servePdfResponse } from "@/lib/pdf";
+import {
+  getLaporanAuditParkir,
+  resolveLaporanFilterParts,
+} from "@/modules/analitik/queries";
 import { renderLaporanAuditParkirHtml } from "@/modules/analitik/pdf/template-parkir";
 
 export const dynamic = "force-dynamic";
@@ -10,14 +14,31 @@ export async function GET(req: Request) {
 
   return servePdfResponse({
     filename: "audit-parkir.pdf",
-    renderHtml: async () => {
-      const data = await getLaporanAuditParkir({
-        dari: sp.get("dari") ?? undefined,
-        sampai: sp.get("sampai") ?? undefined,
-        kendaraanId: sp.get("kendaraanId") ?? undefined,
-        driverId: sp.get("driverId") ?? undefined,
-      });
-      return renderLaporanAuditParkirHtml(data);
+    permission: "laporan",
+    renderHtml: async (ctx) => {
+      const cabangId = resolveCabangScope(ctx, sp.get("cabangId"));
+      const dari = sp.get("dari") ?? undefined;
+      const sampai = sp.get("sampai") ?? undefined;
+      const kendaraanId = sp.get("kendaraanId") ?? undefined;
+      const driverId = sp.get("driverId") ?? undefined;
+
+      const [data, meta] = await Promise.all([
+        getLaporanAuditParkir({ dari, sampai, kendaraanId, driverId, cabangId }),
+        resolveLaporanFilterParts({
+          dari,
+          sampai,
+          cabangId,
+          driverId,
+          kendaraanId,
+        }),
+      ]);
+      return {
+        html: renderLaporanAuditParkirHtml(data),
+        filename: buildFilterPdfFilename("Audit-Parkir", meta.parts, {
+          dari: meta.dari,
+          sampai: meta.sampai,
+        }),
+      };
     },
   });
 }

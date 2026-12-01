@@ -4,18 +4,26 @@ import { useActionState, useEffect, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { formatRupiah, toMoney } from "@/lib/utils/date";
 import type { ActionState } from "@/lib/action-state";
+import type { CabangOption } from "@/modules/cabang/queries";
 import { catatPengeluaranOperasional } from "../actions";
 
 export function PengeluaranForm({
   open,
   onClose,
+  cabangs,
+  defaultCabangId,
+  lockedCabangNama,
 }: {
   open: boolean;
   onClose: () => void;
+  cabangs?: CabangOption[];
+  defaultCabangId?: string;
+  lockedCabangNama?: string | null;
 }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     catatPengeluaranOperasional,
@@ -34,6 +42,28 @@ export function PengeluaranForm({
   return (
     <Dialog open={open} onClose={onClose} title="Catat Pengeluaran Kantor">
       <form action={formAction} className="space-y-4">
+        {!lockedCabangNama && cabangs && cabangs.length > 0 && (
+          <div>
+            <Label htmlFor="op-cabangId">Cabang *</Label>
+            <Select
+              id="op-cabangId"
+              name="cabangId"
+              defaultValue={defaultCabangId || cabangs[0]?.id || ""}
+              required
+            >
+              {cabangs.map((c) => (
+                <option key={c.id} value={c.id}>
+                  Cabang {c.nama} ({c.kode})
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
+        {lockedCabangNama && (
+          <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            Pengeluaran dicatat ke <b>Cabang {lockedCabangNama}</b> (memotong Kas {lockedCabangNama}).
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-4">
           <div>
             <Label htmlFor="tanggal">Tanggal *</Label>

@@ -1,4 +1,5 @@
-import { requireAdmin } from "@/lib/auth-guard";
+import { requirePagePermission } from "@/lib/auth-guard";
+import { ModuleTabs, TABS_BAHAN_MIXING } from "@/components/module-tabs";
 import {
   getBahanMurniMasterList,
   getProdukMixingMasterList,
@@ -8,7 +9,7 @@ import { ProdukMixingManager } from "@/modules/penawaran/components/produk-mixin
 export const dynamic = "force-dynamic";
 
 export default async function MasterProdukMixingPage() {
-  await requireAdmin();
+  const ctx = await requirePagePermission("produk_mixing");
   const [produkList, bahanList] = await Promise.all([
     getProdukMixingMasterList(),
     getBahanMurniMasterList(),
@@ -16,6 +17,11 @@ export default async function MasterProdukMixingPage() {
 
   return (
     <div className="space-y-5">
+      <ModuleTabs
+        ctx={ctx}
+        activeHref="/master/produk-mixing"
+        tabs={TABS_BAHAN_MIXING}
+      />
       <div>
         <h1 className="text-xl font-bold text-slate-900">
           Dapur Resep Mixing (Kalkulator HPP Racikan)

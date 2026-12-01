@@ -57,6 +57,8 @@ export function renderLaporanAuditHtml(
   .c { text-align:center; } .r { text-align:right; } .b { font-weight:bold; }
   .mono { font-family:'Courier New',monospace; font-size:8.5px; }
   .anomali td { background:#fde8e8; }
+  thead { display:table-header-group; }
+  tfoot { display:table-row-group; }
   tfoot td { background:#efefef; font-weight:bold; }
   .footer { margin-top:10px; font-size:7.5px; color:#777; }
 </style>

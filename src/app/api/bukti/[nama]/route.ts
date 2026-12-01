@@ -19,7 +19,12 @@ export async function GET(
 
   const dbUser = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { isActive: true, role: true },
+    select: {
+      isActive: true,
+      role: true,
+      cabangId: true,
+      adminProfile: { select: { allowedMenus: true } },
+    },
   });
   if (!dbUser || !dbUser.isActive) {
     return new Response("Tidak berwenang.", { status: 401 });
@@ -31,10 +36,11 @@ export async function GET(
     return new Response("Nama file tidak valid.", { status: 400 });
   }
 
-  // Otorisasi kepemilikan file bukti (Anti-IDOR):
+  // Otorisasi kepemilikan file bukti (Anti-IDOR + Isolasi Cabang):
   // - SUPER_ADMIN: berhak memeriksa seluruh bukti perjalanan & nota servis.
+  // - ADMIN      : hanya jika punya izin verifikasi/perjalanan, dan jika terikat
+  //                cabang hanya boleh melihat bukti trip milik cabangnya sendiri.
   // - DRIVER     : hanya berhak melihat foto bukti dari perjalanan miliknya sendiri.
-  // - Role lain  : ditolak (403).
   if (dbUser.role === "DRIVER") {
     const milikDriver = await prisma.biayaPerjalanan.findFirst({
       where: {
@@ -44,6 +50,66 @@ export async function GET(
       select: { id: true },
     });
     if (!milikDriver) {
+      return new Response("Akses bukti ditolak.", { status: 403 });
+    }
+  } else if (dbUser.role === "SALES") {
+    const urlFoto = `/uploads/${nama}`;
+    const milikSales = await prisma.kunjunganSales.findFirst({
+      where: {
+        salesId: session.user.id,
+        OR: [
+          { fotoLokasiUrl: urlFoto },
+          { fotoHasilTrialUrl: urlFoto },
+          { fotoPenawaranUrl: urlFoto },
+          { fotoBuktiBatalUrl: urlFoto },
+        ],
+      },
+      select: { id: true },
+    });
+    if (!milikSales) {
+      return new Response("Akses bukti ditolak.", { status: 403 });
+    }
+  } else if (dbUser.role === "ADMIN") {
+    const menus = dbUser.adminProfile?.allowedMenus ?? [];
+    const urlFoto = `/uploads/${nama}`;
+    const canLogistik =
+      menus.includes("verifikasi") || menus.includes("perjalanan");
+    const canSales = menus.includes("kunjungan_sales");
+
+    if (!canLogistik && !canSales) {
+      return new Response("Akses bukti ditolak.", { status: 403 });
+    }
+
+    let allowed = false;
+    if (canSales) {
+      const milikKunjungan = await prisma.kunjunganSales.findFirst({
+        where: {
+          OR: [
+            { fotoLokasiUrl: urlFoto },
+            { fotoHasilTrialUrl: urlFoto },
+            { fotoPenawaranUrl: urlFoto },
+            { fotoBuktiBatalUrl: urlFoto },
+          ],
+        },
+        select: { id: true },
+      });
+      if (milikKunjungan) allowed = true;
+    }
+    if (!allowed && canLogistik) {
+      if (!dbUser.cabangId) {
+        allowed = true;
+      } else {
+        const milikCabang = await prisma.biayaPerjalanan.findFirst({
+          where: {
+            fotoBuktiUrl: urlFoto,
+            laporan: { perjalanan: { cabangId: dbUser.cabangId } },
+          },
+          select: { id: true },
+        });
+        if (milikCabang) allowed = true;
+      }
+    }
+    if (!allowed) {
       return new Response("Akses bukti ditolak.", { status: 403 });
     }
   } else if (dbUser.role !== "SUPER_ADMIN") {
@@ -62,7 +128,6 @@ export async function GET(
         "Content-Length": String(info.size),
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; img-src 'self'",
-        // private: boleh di-cache browser, TIDAK boleh oleh proxy/CDN.
         "Cache-Control": "private, max-age=86400",
       },
     });

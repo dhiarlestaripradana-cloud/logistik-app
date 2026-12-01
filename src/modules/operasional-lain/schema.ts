@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { optionalId } from "@/lib/utils/zod";
 
 export const operasionalSchema = z.object({
+  cabangId: optionalId,
   tanggal: z.coerce.date({
     errorMap: () => ({ message: "Tanggal wajib diisi" }),
   }),

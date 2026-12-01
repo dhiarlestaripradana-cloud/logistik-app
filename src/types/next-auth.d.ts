@@ -1,15 +1,17 @@
 import { DefaultSession } from "next-auth";
 
+export type AppRole = "SUPER_ADMIN" | "ADMIN" | "OPERASIONAL" | "DRIVER" | "SALES";
+
 declare module "next-auth" {
   interface Session {
     user: {
       id: string;
-      role: "SUPER_ADMIN" | "OPERASIONAL" | "DRIVER";
+      role: AppRole;
       nama: string;
     } & DefaultSession["user"];
   }
   interface User {
-    role?: "SUPER_ADMIN" | "OPERASIONAL" | "DRIVER";
+    role?: AppRole;
     nama?: string;
   }
 }
@@ -17,7 +19,7 @@ declare module "next-auth" {
 declare module "next-auth/jwt" {
   interface JWT {
     id?: string;
-    role?: "SUPER_ADMIN" | "OPERASIONAL" | "DRIVER";
+    role?: AppRole;
     nama?: string;
   }
 }

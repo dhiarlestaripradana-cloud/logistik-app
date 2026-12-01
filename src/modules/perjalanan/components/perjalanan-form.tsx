@@ -12,15 +12,27 @@ import type { ActionState } from "@/lib/action-state";
 import { saveDraftSuratJalan, terbitkanSuratJalanBaru } from "../actions";
 import { CustomerCombobox } from "./customer-combobox";
 import type { FormOptions, PerjalananDetailDTO } from "../queries";
+import type { CabangOption } from "@/modules/cabang/queries";
 
-type TujuanRow = { customerId: string; uangSatpam: number; uangGudang: number };
+type TujuanRow = { customerId: string; uangSatpam: string; uangGudang: string };
+
+const parseNominalInput = (v: string) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+};
+
+const sanitizeNominalText = (v: string) => v.replace(/[^0-9]/g, "");
 
 export function PerjalananForm({
   options,
   initial,
+  cabangs,
+  lockedCabangNama,
 }: {
   options: FormOptions;
   initial?: PerjalananDetailDTO | null;
+  cabangs?: CabangOption[];
+  lockedCabangNama?: string | null;
 }) {
   // PERBAIKAN BUG "Intent tidak dikenal" (React 19): dua Server Action
   // terpisah — tidak lagi bergantung pada serialisasi name/value tombol submit.
@@ -40,9 +52,9 @@ export function PerjalananForm({
   const [tujuan, setTujuan] = useState<TujuanRow[]>(
     initial?.tujuan.map((t) => ({
       customerId: t.customerId,
-      uangSatpam: t.uangSatpam,
-      uangGudang: t.uangGudang,
-    })) ?? [{ customerId: "", uangSatpam: 0, uangGudang: 0 }]
+      uangSatpam: String(t.uangSatpam ?? 0),
+      uangGudang: String(t.uangGudang ?? 0),
+    })) ?? [{ customerId: "", uangSatpam: "0", uangGudang: "0" }]
   );
 
   const armada = useMemo(
@@ -64,8 +76,8 @@ export function PerjalananForm({
         idx === i
           ? {
               customerId,
-              uangSatpam: isMotor ? 0 : (c?.defaultUangSatpam ?? 0),
-              uangGudang: isMotor ? 0 : (c?.defaultUangGudang ?? 0),
+              uangSatpam: String(isMotor ? 0 : (c?.defaultUangSatpam ?? 0)),
+              uangGudang: String(isMotor ? 0 : (c?.defaultUangGudang ?? 0)),
             }
           : r
       )
@@ -74,7 +86,7 @@ export function PerjalananForm({
   const ubahNominal = (i: number, patch: Partial<TujuanRow>) =>
     setTujuan((rows) => rows.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
   const tambahBaris = () =>
-    setTujuan((rows) => [...rows, { customerId: "", uangSatpam: 0, uangGudang: 0 }]);
+    setTujuan((rows) => [...rows, { customerId: "", uangSatpam: "0", uangGudang: "0" }]);
   const hapusBaris = (i: number) =>
     setTujuan((rows) => (rows.length > 1 ? rows.filter((_, idx) => idx !== i) : rows));
   const geser = (i: number, arah: -1 | 1) =>
@@ -98,7 +110,7 @@ export function PerjalananForm({
     // Jika ganti balik dari Sepeda Motor ke Mobil/Truk → kembalikan tarif default Master Customer.
     if (nextIsMotor && !prevIsMotor) {
       setTujuan((rows) =>
-        rows.map((r) => ({ ...r, uangSatpam: 0, uangGudang: 0 }))
+        rows.map((r) => ({ ...r, uangSatpam: "0", uangGudang: "0" }))
       );
     } else if (!nextIsMotor && prevIsMotor) {
       setTujuan((rows) =>
@@ -107,8 +119,8 @@ export function PerjalananForm({
           return c
             ? {
                 ...r,
-                uangSatpam: c.defaultUangSatpam,
-                uangGudang: c.defaultUangGudang,
+                uangSatpam: String(c.defaultUangSatpam),
+                uangGudang: String(c.defaultUangGudang),
               }
             : r;
         })
@@ -116,8 +128,18 @@ export function PerjalananForm({
     }
   };
 
-  const totalKomitmen = tujuan.reduce(
-    (s, t) => s + (Number(t.uangSatpam) || 0) + (Number(t.uangGudang) || 0),
+  const tujuanPayload = useMemo(
+    () =>
+      tujuan.map((t) => ({
+        customerId: t.customerId,
+        uangSatpam: parseNominalInput(t.uangSatpam),
+        uangGudang: parseNominalInput(t.uangGudang),
+      })),
+    [tujuan]
+  );
+
+  const totalKomitmen = tujuanPayload.reduce(
+    (s, t) => s + t.uangSatpam + t.uangGudang,
     0
   );
 
@@ -134,13 +156,37 @@ export function PerjalananForm({
       className="max-w-3xl space-y-6"
     >
       <input type="hidden" name="id" value={initial?.id ?? ""} />
-      <input type="hidden" name="tujuan" value={JSON.stringify(tujuan)} />
+      <input type="hidden" name="tujuan" value={JSON.stringify(tujuanPayload)} />
 
       {/* ── Armada & Driver ── */}
       <section className="rounded-xl border border-slate-200 bg-white p-5">
-        <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-400">
-          Armada &amp; Driver
-        </h2>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">
+            Armada &amp; Driver
+          </h2>
+          {lockedCabangNama && (
+            <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+              Cabang {lockedCabangNama}
+            </span>
+          )}
+        </div>
+        {!lockedCabangNama && cabangs && cabangs.length > 0 && (
+          <div className="mb-4 max-w-xs">
+            <Label htmlFor="cabangId">Cabang Operasional *</Label>
+            <Select
+              id="cabangId"
+              name="cabangId"
+              defaultValue={initial?.cabangId ?? cabangs[0]?.id ?? ""}
+              required
+            >
+              {cabangs.map((c) => (
+                <option key={c.id} value={c.id}>
+                  Cabang {c.nama} ({c.kode})
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <Label htmlFor="kendaraanId">Armada *</Label>
@@ -265,22 +311,30 @@ export function PerjalananForm({
                     <Label htmlFor={`satpam-${i}`}>Uang Satpam</Label>
                     <Input
                       id={`satpam-${i}`}
-                      type="number"
-                      step="any"
-                      min={0}
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
                       value={row.uangSatpam}
-                      onChange={(e) => ubahNominal(i, { uangSatpam: Number(e.target.value) })}
+                      onChange={(e) =>
+                        ubahNominal(i, {
+                          uangSatpam: sanitizeNominalText(e.target.value),
+                        })
+                      }
                     />
                   </div>
                   <div>
                     <Label htmlFor={`gudang-${i}`}>Uang Gudang</Label>
                     <Input
                       id={`gudang-${i}`}
-                      type="number"
-                      step="any"
-                      min={0}
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
                       value={row.uangGudang}
-                      onChange={(e) => ubahNominal(i, { uangGudang: Number(e.target.value) })}
+                      onChange={(e) =>
+                        ubahNominal(i, {
+                          uangGudang: sanitizeNominalText(e.target.value),
+                        })
+                      }
                     />
                   </div>
                   <div className="flex gap-1 pb-0.5">

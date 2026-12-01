@@ -1,4 +1,5 @@
-import { servePdfResponse } from "@/lib/pdf";
+import { buildFilterPdfFilename, servePdfResponse } from "@/lib/pdf";
+import { formatDateInputWIB, todayDateWIB } from "@/lib/utils/date";
 import { getDriverList } from "@/modules/driver/queries";
 import { renderLaporanDriverHtml } from "@/modules/driver/pdf/template-driver";
 
@@ -6,8 +7,13 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET() {
+  const tgl = formatDateInputWIB(todayDateWIB());
   return servePdfResponse({
-    filename: "master-driver.pdf",
+    filename: buildFilterPdfFilename("Master-Driver", [], {
+      dari: tgl,
+      sampai: tgl,
+    }),
+    permission: "driver",
     renderHtml: async () => {
       const drivers = await getDriverList();
       return renderLaporanDriverHtml(drivers);

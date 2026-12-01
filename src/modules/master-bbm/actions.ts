@@ -11,7 +11,7 @@ export async function saveMasterBbm(
   formData: FormData
 ): Promise<ActionState> {
   try {
-    await requireAdmin();
+    await requireAdmin("master_bbm");
   } catch {
     return { error: "Akses ditolak." };
   }
@@ -44,7 +44,7 @@ export async function saveMasterBbm(
 
 // Nonaktifkan, JANGAN hapus — laporan BBM lama tetap bisa ditelusuri.
 export async function toggleMasterBbmAktif(id: string, _fd: FormData) {
-  await requireAdmin();
+  await requireAdmin("master_bbm");
   const b = await prisma.masterBbm.findUnique({ where: { id } });
   if (!b) return;
   await prisma.masterBbm.update({

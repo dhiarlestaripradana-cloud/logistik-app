@@ -3,6 +3,8 @@ import { formatTanggalID } from "@/lib/utils/date";
 
 export type OperasionalDTO = {
   id: string;
+  cabangId: string | null;
+  cabangNama: string;
   tanggal: string;
   keterangan: string;
   jumlah: number;
@@ -13,9 +15,13 @@ export type OperasionalDTO = {
   penginput: string;
 };
 
-export async function getOperasionalList(): Promise<OperasionalDTO[]> {
+export async function getOperasionalList(
+  cabangId?: string | null
+): Promise<OperasionalDTO[]> {
   const rows = await prisma.operasionalLain.findMany({
+    where: cabangId ? { cabangId } : undefined,
     include: {
+      cabang: { select: { nama: true } },
       arusKas: { select: { nomorRef: true, penerima: true } },
       user: { select: { nama: true } },
     },
@@ -24,6 +30,8 @@ export async function getOperasionalList(): Promise<OperasionalDTO[]> {
 
   return rows.map((o) => ({
     id: o.id,
+    cabangId: o.cabangId,
+    cabangNama: o.cabang?.nama ?? "Bekasi",
     tanggal: formatTanggalID(o.tanggal),
     keterangan: o.keterangan,
     jumlah: Number(o.jumlah),
@@ -35,5 +43,4 @@ export async function getOperasionalList(): Promise<OperasionalDTO[]> {
   }));
 }
 
-// Saldo kas kini dimiliki modul kas — satu sumber kebenaran logika keuangan.
 export { getSaldoKas } from "@/modules/kas/queries";

@@ -57,11 +57,28 @@ function AksiTrip({
   );
 }
 
-export function PerjalananTable({ data }: { data: PerjalananListDTO[] }) {
+export function PerjalananTable({
+  data,
+  showCabangFilter = false,
+}: {
+  data: PerjalananListDTO[];
+  showCabangFilter?: boolean;
+}) {
+  const [fCabang, setFCabang] = useState("");
   const [fStatus, setFStatus] = useState("");
   const [fKendaraan, setFKendaraan] = useState("");
   const [fDriver, setFDriver] = useState("");
 
+  const cabangOpts = useMemo(
+    () => [
+      ...new Map(
+        data
+          .filter((d) => d.cabangId)
+          .map((d) => [d.cabangId!, d.cabangNama])
+      ).entries(),
+    ],
+    [data]
+  );
   const armadaOpts = useMemo(
     () => [...new Map(data.map((d) => [d.kendaraanId, d.kendaraan])).entries()],
     [data]
@@ -75,23 +92,29 @@ export function PerjalananTable({ data }: { data: PerjalananListDTO[] }) {
     () =>
       data.filter(
         (d) =>
+          (!fCabang || d.cabangId === fCabang) &&
           (!fStatus || d.status === fStatus) &&
           (!fKendaraan || d.kendaraanId === fKendaraan) &&
           (!fDriver || d.driverId === fDriver)
       ),
-    [data, fStatus, fKendaraan, fDriver]
+    [data, fCabang, fStatus, fKendaraan, fDriver]
   );
 
   const columns: ColumnDef<PerjalananListDTO, unknown>[] = [
     {
       id: "nomorSj",
       accessorFn: (r) =>
-        `${r.nomorSj} ${r.tanggalBerangkat} ${r.tanggalBerangkatISO}`,
+        `${r.nomorSj} ${r.cabangNama} ${r.tanggalBerangkat} ${r.tanggalBerangkatISO}`,
       header: "No. Surat Jalan",
       cell: ({ row }) => (
         <div>
-          <div className="font-mono text-xs font-semibold text-slate-900">
-            {row.original.nomorSj}
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-xs font-semibold text-slate-900">
+              {row.original.nomorSj}
+            </span>
+            {showCabangFilter && (
+              <Badge level="BIRU">{row.original.cabangNama}</Badge>
+            )}
           </div>
           <div className="text-xs text-slate-500">{row.original.tanggalBerangkat}</div>
         </div>
@@ -185,6 +208,22 @@ export function PerjalananTable({ data }: { data: PerjalananListDTO[] }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap gap-2">
+          {showCabangFilter && cabangOpts.length > 0 && (
+            <div className="w-40">
+              <Select
+                value={fCabang}
+                onChange={(e) => setFCabang(e.target.value)}
+                aria-label="Filter cabang"
+              >
+                <option value="">Semua Cabang</option>
+                {cabangOpts.map(([id, nama]) => (
+                  <option key={id} value={id}>
+                    {nama}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
           <div className="w-44">
             <Select value={fStatus} onChange={(e) => setFStatus(e.target.value)} aria-label="Filter status">
               <option value="">Semua Status</option>
@@ -213,7 +252,11 @@ export function PerjalananTable({ data }: { data: PerjalananListDTO[] }) {
         
         {/* 👇 INI DIA TOMBOL BARUNYA UDAH DITAMBAHIN DER */}
         <div className="flex gap-2">
-          <a href="/api/pdf/manifest" target="_blank" rel="noreferrer">
+          <a
+            href={fCabang ? `/api/pdf/manifest?cabangId=${fCabang}` : "/api/pdf/manifest"}
+            target="_blank"
+            rel="noreferrer"
+          >
             <Button variant="outline" className="border-slate-300 text-slate-700 hover:bg-slate-50">
               <Printer size={16} className="mr-2" /> Cetak Manifest Diterbitkan
             </Button>
@@ -244,6 +287,7 @@ export function PerjalananTable({ data }: { data: PerjalananListDTO[] }) {
           const statusLabel = STATUS_TRIP_BADGE[d.status]?.label ?? d.status;
           const haystack = [
             d.nomorSj,
+            d.cabangNama,
             d.labelDrop,
             d.daftarNamaTujuan.join(" "),
             d.kendaraan,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionalId } from "@/lib/utils/zod";
 
 export const TIPE_KAS = ["MASUK", "KELUAR"] as const;
 
@@ -10,6 +11,7 @@ export const TIPE_KAS = ["MASUK", "KELUAR"] as const;
 // Admin tidak perlu memikirkannya; otomatisasi kasbon tidak terganggu.
 
 export const kasManualSchema = z.object({
+  cabangId: optionalId,
   tanggal: z.coerce.date({
     errorMap: () => ({ message: "Tanggal wajib diisi" }),
   }),

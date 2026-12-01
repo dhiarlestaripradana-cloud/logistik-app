@@ -29,8 +29,10 @@ datasource db {
 
 enum Role {
   SUPER_ADMIN
+  ADMIN       // admin dinamis dengan nama role & izin fitur fleksibel (per cabang / pusat)
   OPERASIONAL // staf kantor: hanya boleh mencatat PENGELUARAN di /operasional
   DRIVER
+  SALES       // sales lapangan (PWA mobile /sales): kunjungan Visit, Trial, Penawaran Harga
 }
 
 enum JenisKelamin {
@@ -134,6 +136,58 @@ enum StatusSjEksternal {
   DIKEMBALIKAN
 }
 
+enum KategoriKunjunganSales {
+  VISIT
+  TRIAL
+  PENAWARAN
+}
+
+enum StatusKunjunganSales {
+  TERJADWAL
+  SELESAI
+  MENUNGGU_VERIFIKASI_NEGO
+  NEGO_DISETUJUI
+  NEGO_DITOLAK
+  DIBATALKAN
+  MENUNGGU_VERIFIKASI_BATAL
+}
+
+enum SumberJadwalSales {
+  KANTOR
+  DADAKAN
+}
+
+enum HasilPenawaranSales {
+  LANGSUNG_ACC
+  ADA_NEGO
+}
+
+// ------------------------- 0. MASTER CABANG -------------------------
+//  Mendukung multi-cabang dinamis (Bekasi, Solo, dst.).
+//  Master Kendaraan, Driver, & Customer bersifat global lintas cabang;
+//  transaksi operasional & Buku Kas terisolasi per cabang.
+
+model Cabang {
+  id                      String   @id @default(uuid())
+  kode                    String   @unique @db.VarChar(20)
+  nama                    String   @unique @db.VarChar(80)
+  alamat                  String?  @db.Text
+  tambahanOngkirPerSatuan Decimal  @default(0) @map("tambahan_ongkir_per_satuan") @db.Decimal(12, 2)
+  isActive                Boolean  @default(true) @map("is_active")
+  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  users           User[]
+  perjalanan      Perjalanan[]
+  arusKas         ArusKas[]
+  operasionalLain OperasionalLain[]
+  sjEksternal     SuratJalanEksternal[]
+  suratPenawaran  SuratPenawaran[]
+
+  @@index([isActive])
+  @@map("cabang")
+}
+
 // ------------------------- 1. USERS -------------------------
 
 model User {
@@ -142,21 +196,47 @@ model User {
   username     String   @unique @db.VarChar(50)
   passwordHash String   @map("password_hash") @db.VarChar(255)
   role         Role
+  cabangId     String?  @map("cabang_id")
   telepon      String?  @db.VarChar(20)
   isActive     Boolean  @default(true) @map("is_active")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  cabang          Cabang?               @relation(fields: [cabangId], references: [id], onDelete: SetNull)
+  adminProfile    AdminProfile?
   driverProfile   DriverProfile?
+  salesProfile    SalesProfile?
   perjalananDrive Perjalanan[]          @relation("DriverPerjalanan")
   perjalananBuat  Perjalanan[]          @relation("AdminPembuat")
   perjalananVerif Perjalanan[]          @relation("Verifikator")
+  kunjunganSales  KunjunganSales[]      @relation("SalesKunjungan")
+  kunjunganBuat   KunjunganSales[]      @relation("PembuatKunjunganSales")
+  kunjunganVerif  KunjunganSales[]      @relation("VerifikatorKunjunganSales")
   arusKas         ArusKas[]
   operasionalLain OperasionalLain[]
   sjEksternal     SuratJalanEksternal[]
 
   @@index([role])
+  @@index([cabangId])
   @@map("users")
+}
+
+// ------------------------- 1b. ADMIN PROFILE (Dynamic Role & Biodata) -------------------------
+
+model AdminProfile {
+  id           String        @id @default(uuid())
+  userId       String        @unique @map("user_id")
+  namaRole     String        @map("nama_role") @db.VarChar(80)
+  nik          String?       @db.VarChar(25)
+  jenisKelamin JenisKelamin? @map("jenis_kelamin")
+  tempatLahir  String?       @map("tempat_lahir") @db.VarChar(100)
+  tanggalLahir DateTime?     @map("tanggal_lahir") @db.Date
+  alamat       String?       @db.Text
+  allowedMenus String[]      @default([]) @map("allowed_menus")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("admin_profiles")
 }
 
 // ------------------------- 2. DRIVER PROFILE -------------------------
@@ -246,8 +326,9 @@ model Customer {
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  tujuan      TujuanPerjalanan[]
-  sjEksternal SuratJalanEksternal[]
+  tujuan         TujuanPerjalanan[]
+  sjEksternal    SuratJalanEksternal[]
+  kunjunganSales KunjunganSales[]
 
   @@index([isActive])
   @@index([wilayah])
@@ -259,6 +340,7 @@ model Customer {
 model Perjalanan {
   id                String           @id @default(uuid())
   nomorSj           String           @unique @map("nomor_sj") @db.VarChar(30)
+  cabangId          String?          @map("cabang_id")
   kendaraanId       String           @map("kendaraan_id")
   driverId          String           @map("driver_id")
   dibuatOleh        String           @map("dibuat_oleh")
@@ -277,6 +359,7 @@ model Perjalanan {
   createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  cabang      Cabang?            @relation(fields: [cabangId], references: [id], onDelete: Restrict)
   kendaraan   Kendaraan          @relation(fields: [kendaraanId], references: [id])
   driver      User               @relation("DriverPerjalanan", fields: [driverId], references: [id])
   pembuat     User               @relation("AdminPembuat", fields: [dibuatOleh], references: [id])
@@ -286,6 +369,7 @@ model Perjalanan {
   arusKas     ArusKas[]
 
   @@index([status])
+  @@index([cabangId])
   @@index([driverId, status])
   @@index([kendaraanId])
   @@map("perjalanan")
@@ -379,6 +463,7 @@ model BiayaPerjalanan {
 model ArusKas {
   id           String      @id @default(uuid())
   nomorRef     String      @unique @map("nomor_ref") @db.VarChar(30)
+  cabangId     String?     @map("cabang_id")
   tanggal      DateTime    @db.Date
   tipe         TipeKas
   kategori     KategoriKas
@@ -391,12 +476,14 @@ model ArusKas {
   dibuatOleh   String      @map("dibuat_oleh")
   createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  cabang      Cabang?          @relation(fields: [cabangId], references: [id], onDelete: Restrict)
   perjalanan  Perjalanan?      @relation(fields: [perjalananId], references: [id])
   pembuat     User             @relation(fields: [dibuatOleh], references: [id])
   operasional OperasionalLain?
 
   @@index([tanggal])
   @@index([kategori])
+  @@index([cabangId])
   @@map("arus_kas")
 }
 
@@ -415,6 +502,7 @@ model ArusKas {
 
 model OperasionalLain {
   id          String   @id @default(uuid())
+  cabangId    String?  @map("cabang_id")
   tanggal     DateTime @db.Date
   userId      String   @map("user_id")
   keterangan  String   @db.Text
@@ -424,10 +512,12 @@ model OperasionalLain {
   arusKasId   String   @unique @map("arus_kas_id")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  cabang  Cabang? @relation(fields: [cabangId], references: [id], onDelete: Restrict)
   user    User    @relation(fields: [userId], references: [id])
   arusKas ArusKas @relation(fields: [arusKasId], references: [id])
 
   @@index([tanggal])
+  @@index([cabangId])
   @@map("operasional_lain")
 }
 
@@ -461,6 +551,7 @@ model ServisKendaraan {
 model SuratJalanEksternal {
   id               String            @id @default(uuid())
   nomorSj          String            @unique @map("nomor_sj") @db.VarChar(30)
+  cabangId         String?           @map("cabang_id")
   tanggal          DateTime          @db.Date
   kategoriPengirim KategoriPengirim  @map("kategori_pengirim")
   namaPengirim     String            @map("nama_pengirim") @db.VarChar(120)
@@ -472,11 +563,13 @@ model SuratJalanEksternal {
   createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  cabang   Cabang?  @relation(fields: [cabangId], references: [id], onDelete: Restrict)
   customer Customer @relation(fields: [customerId], references: [id])
   pembuat  User     @relation(fields: [dibuatOleh], references: [id])
 
   @@index([status])
   @@index([tanggal])
+  @@index([cabangId])
   @@map("surat_jalan_eksternal")
 }
 
@@ -563,10 +656,11 @@ model BahanMurni {
   supplierId    String? @map("supplier_id")
   isActive      Boolean @default(true) @map("is_active")
 
-  supplier       Supplier?           @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  supplier       Supplier?            @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   komponenMixing KomponenMixing[]
   penawaranItem  PenawaranItem[]
   riwayatHarga   RiwayatHargaBahan[]
+  trialItems     TrialKunjunganItem[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -606,6 +700,7 @@ model ProdukMixing {
 
   komponen      KomponenMixing[]
   penawaranItem PenawaranItem[]
+  trialItems    TrialKunjunganItem[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -633,23 +728,27 @@ model KomponenMixing {
 // ------------------------- 19. SURAT PENAWARAN (Sales & PDF) -------------------------
 
 model SuratPenawaran {
-  id           String   @id @default(cuid())
-  nomorSurat   String   @unique @map("nomor_surat")
-  namaCustomer String   @map("nama_customer")
-  namaSales    String?  @map("nama_sales")
-  picCustomer  String?  @map("pic_customer")
-  pajakPersen  Float    @default(0) @map("pajak_persen")
-  tanggal      DateTime @default(now()) @db.Date
-  status       String   @default("DRAFT") // "DRAFT" | "DEAL"
-  catatan      String?  @db.Text
+  id            String   @id @default(cuid())
+  nomorSurat    String   @unique @map("nomor_surat")
+  cabangHargaId String?  @map("cabang_harga_id")
+  namaCustomer  String   @map("nama_customer")
+  namaSales     String?  @map("nama_sales")
+  picCustomer   String?  @map("pic_customer")
+  pajakPersen   Float    @default(0) @map("pajak_persen")
+  tanggal       DateTime @default(now()) @db.Date
+  status        String   @default("DRAFT") // "DRAFT" | "DEAL"
+  catatan       String?  @db.Text
 
-  items PenawaranItem[]
+  cabangHarga    Cabang?          @relation(fields: [cabangHargaId], references: [id], onDelete: SetNull)
+  items          PenawaranItem[]
+  kunjunganSales KunjunganSales[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([status])
   @@index([tanggal])
+  @@index([cabangHargaId])
   @@map("surat_penawaran")
 }
 
@@ -670,6 +769,7 @@ model PenawaranItem {
   qty             Float
   hppSnapshot     Decimal @map("hpp_snapshot") @db.Decimal(12, 2)
   markupPersen    Float   @map("markup_persen")
+  ongkirPerSatuan Decimal @default(0) @map("ongkir_per_satuan") @db.Decimal(12, 2)
   crnPerUnit      Decimal @default(0) @map("crn_per_unit") @db.Decimal(12, 2)
   kemasanDariKita Boolean @default(false) @map("kemasan_dari_kita")
   namaKemasan     String? @map("nama_kemasan")
@@ -677,8 +777,143 @@ model PenawaranItem {
   qtyKemasan      Int?    @default(1) @map("qty_kemasan")
   hargaJualFinal  Decimal @map("harga_jual_final") @db.Decimal(12, 2)
 
+  negoItems NegoPenawaranItem[]
+
   @@index([penawaranId])
   @@index([produkId])
   @@index([bahanMurniId])
   @@map("penawaran_item")
+}
+
+// ------------------------- 21. PENGATURAN KATALOG HARGA (Lock Margin & PPN) -------------------------
+
+model PengaturanKatalog {
+  id                 String   @id @default("default") @db.VarChar(30)
+  globalMarginPersen Float    @default(10) @map("global_margin_persen")
+  ppnPersen          Float    @default(11) @map("ppn_persen")
+  updatedByNama      String?  @map("updated_by_nama") @db.VarChar(100)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("pengaturan_katalog")
+}
+
+// ------------------------- 22. SALES PROFILE & MULTI-SIM -------------------------
+
+model SalesProfile {
+  id           String        @id @default(uuid())
+  userId       String        @unique @map("user_id")
+  jenisKelamin JenisKelamin? @map("jenis_kelamin")
+  tempatLahir  String?       @map("tempat_lahir") @db.VarChar(100)
+  tanggalLahir DateTime?     @map("tanggal_lahir") @db.Date
+  alamat       String?       @db.Text
+
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sims SimSales[]
+
+  @@map("sales_profiles")
+}
+
+model SimSales {
+  id             String   @id @default(uuid())
+  salesProfileId String   @map("sales_profile_id")
+  noSim          String   @map("no_sim") @db.VarChar(30)
+  jenisSim       JenisSim @map("jenis_sim")
+  masaBerlakuSim DateTime @map("masa_berlaku_sim") @db.Date
+
+  salesProfile SalesProfile @relation(fields: [salesProfileId], references: [id], onDelete: Cascade)
+
+  @@index([salesProfileId])
+  @@map("sim_sales")
+}
+
+// ------------------------- 23. KUNJUNGAN SALES (Visit / Trial / Penawaran) -------------------------
+//  100% murni aktivitas lapangan — uang satpam/gudang Rp 0 & terpisah penuh dari Buku Kas.
+
+model KunjunganSales {
+  id                String                 @id @default(cuid())
+  nomorKunjungan    String                 @unique @map("nomor_kunjungan") @db.VarChar(30)
+  salesId           String                 @map("sales_id")
+  customerId        String                 @map("customer_id")
+  dibuatOleh        String                 @map("dibuat_oleh")
+  sumber            SumberJadwalSales      @default(KANTOR)
+  kategori          KategoriKunjunganSales
+  tanggalJadwal     DateTime               @map("tanggal_jadwal") @db.Date
+  catatanJadwal     String?                @map("catatan_jadwal") @db.Text
+  status            StatusKunjunganSales   @default(TERJADWAL)
+
+  checkinAt         DateTime?              @map("checkin_at") @db.Timestamptz(6)
+  latitude          Float?
+  longitude         Float?
+  akurasiMeter      Float?                 @map("akurasi_meter")
+  fotoLokasiUrl     String?                @map("foto_lokasi_url") @db.VarChar(255)
+  keteranganHasil   String?                @map("keterangan_hasil") @db.Text
+
+  fotoHasilTrialUrl String?                @map("foto_hasil_trial_url") @db.VarChar(255)
+
+  penawaranId       String?                @map("penawaran_id")
+  hasilPenawaran    HasilPenawaranSales?   @map("hasil_penawaran")
+  catatanNego       String?                @map("catatan_nego") @db.Text
+  fotoPenawaranUrl  String?                @map("foto_penawaran_url") @db.VarChar(255)
+
+  alasanBatal       String?                @map("alasan_batal") @db.Text
+  fotoBuktiBatalUrl String?                @map("foto_bukti_batal_url") @db.VarChar(255)
+  diajukanBatalAt   DateTime?              @map("diajukan_batal_at") @db.Timestamptz(6)
+
+  verifiedBy        String?                @map("verified_by")
+  verifiedAt        DateTime?              @map("verified_at") @db.Timestamptz(6)
+  catatanVerifikasi String?                @map("catatan_verifikasi") @db.Text
+
+  createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sales       User                 @relation("SalesKunjungan", fields: [salesId], references: [id])
+  pembuat     User                 @relation("PembuatKunjunganSales", fields: [dibuatOleh], references: [id])
+  verifikator User?                @relation("VerifikatorKunjunganSales", fields: [verifiedBy], references: [id])
+  customer    Customer             @relation(fields: [customerId], references: [id])
+  penawaran   SuratPenawaran?      @relation(fields: [penawaranId], references: [id], onDelete: SetNull)
+  trialItems  TrialKunjunganItem[]
+  negoItems   NegoPenawaranItem[]
+
+  @@index([salesId, tanggalJadwal])
+  @@index([status])
+  @@index([kategori])
+  @@index([customerId])
+  @@index([penawaranId])
+  @@map("kunjungan_sales")
+}
+
+model TrialKunjunganItem {
+  id           String  @id @default(cuid())
+  kunjunganId  String  @map("kunjungan_id")
+  produkId     String? @map("produk_id")
+  bahanMurniId String? @map("bahan_murni_id")
+  namaBarang   String  @map("nama_barang") @db.VarChar(160)
+  satuan       String  @db.VarChar(30)
+  qty          Float
+
+  kunjungan  KunjunganSales @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
+  produk     ProdukMixing?  @relation(fields: [produkId], references: [id], onDelete: SetNull)
+  bahanMurni BahanMurni?    @relation(fields: [bahanMurniId], references: [id], onDelete: SetNull)
+
+  @@index([kunjunganId])
+  @@map("trial_kunjungan_item")
+}
+
+model NegoPenawaranItem {
+  id                   String   @id @default(cuid())
+  kunjunganId          String   @map("kunjungan_id")
+  penawaranItemId      String   @map("penawaran_item_id")
+  namaBarang           String   @map("nama_barang") @db.VarChar(160)
+  satuan               String   @db.VarChar(30)
+  qty                  Float
+  hargaAwalPerSatuan   Decimal  @map("harga_awal_per_satuan") @db.Decimal(12, 2)
+  hargaNegoPerSatuan   Decimal  @map("harga_nego_per_satuan") @db.Decimal(12, 2)
+  hargaDisetujuiSatuan Decimal? @map("harga_disetujui_satuan") @db.Decimal(12, 2)
+
+  kunjungan     KunjunganSales @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
+  penawaranItem PenawaranItem  @relation(fields: [penawaranItemId], references: [id], onDelete: Cascade)
+
+  @@index([kunjunganId])
+  @@index([penawaranItemId])
+  @@map("nego_penawaran_item")
 }

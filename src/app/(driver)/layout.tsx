@@ -9,7 +9,7 @@ export default async function DriverLayout({
 }) {
   const session = await verifyActiveSession(["DRIVER"]);
   if (!session) {
-    redirect("/login");
+    redirect("/login?expired=1");
   }
 
   return (

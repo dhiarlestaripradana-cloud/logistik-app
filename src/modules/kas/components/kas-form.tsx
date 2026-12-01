@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils/cn";
 import { catatKasManual, type KasActionResult } from "../actions";
 import { TIPE_KAS } from "../schema";
+import type { CabangOption } from "@/modules/cabang/queries";
 
 // =====================================================================
 //  FORM KAS MANUAL — pure in/out, 6 field.
@@ -21,6 +22,7 @@ import { TIPE_KAS } from "../schema";
 // =====================================================================
 
 type FormState = {
+  cabangId: string;
   tanggal: string;
   tipe: string;
   pemberi: string;
@@ -30,6 +32,7 @@ type FormState = {
 };
 
 const KOSONG: FormState = {
+  cabangId: "",
   tanggal: "",
   tipe: "MASUK",
   pemberi: "",
@@ -47,24 +50,36 @@ function ErrMsg({ errors, name }: { errors: Record<string, string>; name: string
 export function KasManualForm({
   open,
   onClose,
+  cabangs,
+  defaultCabangId,
+  lockedCabangNama,
 }: {
   open: boolean;
   onClose: () => void;
+  cabangs?: CabangOption[];
+  defaultCabangId?: string;
+  lockedCabangNama?: string | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [form, setForm] = useState<FormState>(KOSONG);
+  const [form, setForm] = useState<FormState>({
+    ...KOSONG,
+    cabangId: defaultCabangId ?? cabangs?.[0]?.id ?? "",
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [errorUmum, setErrorUmum] = useState<string | null>(null);
 
   // Reset HANYA saat dialog dibuka — bukan saat error.
   useEffect(() => {
     if (open) {
-      setForm(KOSONG);
+      setForm({
+        ...KOSONG,
+        cabangId: defaultCabangId || cabangs?.[0]?.id || "",
+      });
       setErrors({});
       setErrorUmum(null);
     }
-  }, [open]);
+  }, [open, defaultCabangId, cabangs]);
 
   const ubah = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
 
@@ -74,6 +89,7 @@ export function KasManualForm({
       setErrorUmum(null);
 
       const res: KasActionResult = await catatKasManual({
+        cabangId: form.cabangId || undefined,
         tanggal: form.tanggal,
         tipe: form.tipe,
         pemberi: form.pemberi,
@@ -97,6 +113,27 @@ export function KasManualForm({
   return (
     <Dialog open={open} onClose={onClose} title="Input Kas Manual (Masuk / Keluar)">
       <div className="space-y-4">
+        {!lockedCabangNama && cabangs && cabangs.length > 0 && (
+          <div>
+            <Label htmlFor="kas-cabang">Buku Kas Cabang *</Label>
+            <Select
+              id="kas-cabang"
+              value={form.cabangId}
+              onChange={(e) => ubah({ cabangId: e.target.value })}
+            >
+              {cabangs.map((c) => (
+                <option key={c.id} value={c.id}>
+                  Cabang {c.nama} ({c.kode})
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
+        {lockedCabangNama && (
+          <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            Transaksi dicatat ke <b>Buku Kas Cabang {lockedCabangNama}</b>.
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-4">
           <div>
             <Label htmlFor="kas-tanggal">Tanggal *</Label>

@@ -200,6 +200,7 @@ export const PenawaranItemSchema = z
 export const SuratPenawaranSchema = z
   .object({
     id: z.string().optional(),
+    cabangHargaId: z.string().optional(),
     sumberPerusahaan: z.enum(["CUSTOMER", "SUPPLIER"]).optional(),
     namaCustomer: z.string().trim().min(2, "Nama perusahaan wajib dipilih"),
     namaSales: z.string().optional(),
@@ -212,8 +213,17 @@ export const SuratPenawaranSchema = z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal harus YYYY-MM-DD")
       .optional(),
-    status: z.enum(["DRAFT", "DEAL"]),
+    status: z.enum(["DRAFT", "DEAL", "BATAL"]),
     catatan: z.string().optional(),
+    lemparKeSales: z
+      .object({
+        salesId: z.string().trim().min(1, "Akun Sales wajib dipilih"),
+        tanggalJadwal: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal jadwal sales wajib diisi"),
+        catatanJadwal: z.string().trim().max(1000).optional(),
+      })
+      .optional(),
     items: z
       .array(PenawaranItemSchema)
       .min(1, "Surat penawaran wajib memiliki minimal 1 item barang"),
@@ -287,12 +297,15 @@ export function hitungHargaJualItem(args: {
   hppSnapshot: number;
   qty: number;
   markupPersen: number;
+  ongkirPerSatuan?: number;
   crnPerUnit?: number;
   kemasanDariKita: boolean;
   biayaKemasan: number;
   qtyKemasan: number;
 }): {
   hppSnapshot: number;
+  ongkirPerSatuanEfektif: number;
+  totalOngkir: number;
   hargaSatuanSetelahMarkup: number;
   crnPerUnitEfektif: number;
   totalCrn: number;
@@ -305,9 +318,15 @@ export function hitungHargaJualItem(args: {
   const hppSnapshot = toMoney(Math.max(0, Number(args.hppSnapshot) || 0));
   const qty = Math.max(0, Number(args.qty) || 0);
   const markup = Math.max(0, Number(args.markupPersen) || 0);
+  const ongkirPerSatuanEfektif = toMoney(
+    Math.max(0, Number(args.ongkirPerSatuan) || 0)
+  );
   const crnPerUnitEfektif = toMoney(Math.max(0, Number(args.crnPerUnit) || 0));
 
-  const hargaSatuanSetelahMarkup = toMoney(hppSnapshot * (1 + markup / 100));
+  const hargaSatuanSetelahMarkup = toMoney(
+    hppSnapshot * (1 + markup / 100) + ongkirPerSatuanEfektif
+  );
+  const totalOngkir = toMoney(ongkirPerSatuanEfektif * qty);
   const totalCrn = toMoney(crnPerUnitEfektif * qty);
 
   const biayaKemasanSatuan = args.kemasanDariKita
@@ -327,6 +346,8 @@ export function hitungHargaJualItem(args: {
 
   return {
     hppSnapshot,
+    ongkirPerSatuanEfektif,
+    totalOngkir,
     hargaSatuanSetelahMarkup,
     crnPerUnitEfektif,
     totalCrn,

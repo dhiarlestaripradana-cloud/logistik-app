@@ -10,14 +10,15 @@ export const ORDER_KAS_TERBARU: Prisma.ArusKasOrderByWithRelationInput[] = [
 ];
 
 /**
- * Ambil saldo kas terakhir di dalam transaksi.
- * Wajib menyertakan tie-breaker `nomorRef: "desc"` karena settlement trip
- * dapat menulis 2 baris ArusKas pada milidetik `createdAt` yang sama.
+ * Ambil saldo kas terakhir untuk cabang tertentu di dalam transaksi.
+ * Setiap cabang memiliki rantai saldo (`saldoSesudah`) independen.
  */
 export async function ambilSaldoTerakhirTx(
-  tx: Prisma.TransactionClient
+  tx: Prisma.TransactionClient,
+  cabangId: string
 ): Promise<number> {
   const last = await tx.arusKas.findFirst({
+    where: { cabangId },
     orderBy: ORDER_KAS_TERBARU,
     select: { saldoSesudah: true },
   });
@@ -25,13 +26,14 @@ export async function ambilSaldoTerakhirTx(
 }
 
 /**
- * Helper terpusat untuk mencatat mutasi ArusKas (append-only) di dalam transaksi.
- * Menjamin perhitungan `saldoSesudah`, validasi saldo cukup untuk pengeluaran,
+ * Helper terpusat untuk mencatat mutasi ArusKas (append-only) per cabang.
+ * Menjamin perhitungan `saldoSesudah` independen per cabang, validasi saldo cukup,
  * serta penomoran `KAS/YYYY/MM/####` selalu konsisten di seluruh modul.
  */
 export async function catatMutasiKasTx(
   tx: Prisma.TransactionClient,
   args: {
+    cabangId: string;
     tanggal: Date;
     tipe: TipeKas;
     kategori: KategoriKas;
@@ -45,12 +47,12 @@ export async function catatMutasiKasTx(
   }
 ) {
   const nom = toMoney(args.nominal);
-  const saldo = await ambilSaldoTerakhirTx(tx);
+  const saldo = await ambilSaldoTerakhirTx(tx, args.cabangId);
 
   if (args.tipe === "KELUAR" && saldo < nom) {
     throw new KasError(
       args.pesanSaldoKurang ??
-        `Saldo kas tidak mencukupi. Saldo saat ini ${formatRupiah(saldo)}, ` +
+        `Saldo kas cabang tidak mencukupi. Saldo saat ini ${formatRupiah(saldo)}, ` +
           `pengeluaran ${formatRupiah(nom)}.`
     );
   }
@@ -61,6 +63,7 @@ export async function catatMutasiKasTx(
   return tx.arusKas.create({
     data: {
       nomorRef,
+      cabangId: args.cabangId,
       tanggal: args.tanggal,
       tipe: args.tipe,
       kategori: args.kategori,

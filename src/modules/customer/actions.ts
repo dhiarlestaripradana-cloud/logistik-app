@@ -11,7 +11,7 @@ export async function saveCustomer(
   formData: FormData
 ): Promise<ActionState> {
   try {
-    await requireAdmin();
+    await requireAdmin("customer");
   } catch {
     return { error: "Akses ditolak." };
   }
@@ -40,7 +40,7 @@ export async function saveCustomer(
 
 // Soft-delete (Blueprint 2.3): riwayat trip milik customer lama tetap utuh.
 export async function toggleCustomerAktif(id: string, _fd: FormData) {
-  await requireAdmin();
+  await requireAdmin("customer");
   const c = await prisma.customer.findUnique({ where: { id } });
   if (!c) return;
   await prisma.customer.update({

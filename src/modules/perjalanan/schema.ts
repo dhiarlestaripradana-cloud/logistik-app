@@ -34,6 +34,7 @@ const tujuanField = z.preprocess((v) => {
 export const suratJalanSchema = z
   .object({
     id: optionalId, // terisi = edit DRAFT
+    cabangId: optionalId,
     kendaraanId: z.string().uuid({ message: "Armada wajib dipilih" }),
     driverId: z.string().uuid({ message: "Driver wajib dipilih" }),
     tanggalBerangkat: z.coerce.date({

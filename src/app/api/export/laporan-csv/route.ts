@@ -1,30 +1,44 @@
-import { requireAdmin } from "@/lib/auth-guard";
-import { buatCsv, getAnalitik, periodeDefault } from "@/modules/analitik/queries";
+import { requirePermission, resolveCabangScope } from "@/lib/auth-guard";
+import { buildFilterPdfFilename } from "@/lib/pdf";
+import {
+  buatCsv,
+  getAnalitik,
+  resolveLaporanFilterParts,
+} from "@/modules/analitik/queries";
 
 export const dynamic = "force-dynamic";
 
-// Unduh rekap sebagai CSV (delimiter ; + BOM — terbuka mulus di Excel).
 export async function GET(req: Request) {
+  let ctx;
   try {
-    await requireAdmin();
+    ctx = await requirePermission("laporan");
   } catch {
     return new Response("Tidak berwenang.", { status: 401 });
   }
 
   const sp = new URL(req.url).searchParams;
-  const d = await getAnalitik({
-    dari: sp.get("dari") ?? undefined,
-    sampai: sp.get("sampai") ?? undefined,
-    kendaraanId: sp.get("kendaraanId") ?? undefined,
-    driverId: sp.get("driverId") ?? undefined,
-  });
+  const cabangId = resolveCabangScope(ctx, sp.get("cabangId"));
+  const dari = sp.get("dari") ?? undefined;
+  const sampai = sp.get("sampai") ?? undefined;
+  const kendaraanId = sp.get("kendaraanId") ?? undefined;
+  const driverId = sp.get("driverId") ?? undefined;
 
-  const dari = sp.get("dari") || periodeDefault().dari;
-  const sampai = sp.get("sampai") || periodeDefault().sampai;
+  const [d, meta] = await Promise.all([
+    getAnalitik({ dari, sampai, kendaraanId, driverId, cabangId }),
+    resolveLaporanFilterParts({ dari, sampai, cabangId, driverId, kendaraanId }),
+  ]);
+
+  const csvFilename = buildFilterPdfFilename("Laporan-Armada", meta.parts, {
+    dari: meta.dari,
+    sampai: meta.sampai,
+  }).replace(/\.pdf$/i, ".csv");
+
   return new Response(buatCsv(d), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="laporan-armada_${dari}_sd_${sampai}.csv"`,
+      "Content-Disposition": `attachment; filename="${csvFilename}"; filename*=UTF-8''${encodeURIComponent(
+        csvFilename
+      )}`,
       "Cache-Control": "no-store",
     },
   });

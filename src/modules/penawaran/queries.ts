@@ -169,7 +169,11 @@ export type PenawaranItemRahasiaDTO = {
   satuan: string;
   qty: number;
   hppSnapshot: number;
+  hppTerbaru: number;
+  selisihHpp: number;
   markupPersen: number;
+  ongkirPerSatuan: number;
+  totalOngkir: number;
   hargaSatuanSetelahMarkup: number;
   kemasanDariKita: boolean;
   namaKemasan: string | null;
@@ -180,11 +184,14 @@ export type PenawaranItemRahasiaDTO = {
   totalCrn: number;
   hargaSatuanAkhir: number;
   hargaJualFinal: number;
+  marginAktualTotal: number;
 };
 
 export type SuratPenawaranListDTO = {
   id: string;
   nomorSurat: string;
+  cabangHargaId: string | null;
+  cabangHargaNama: string | null;
   namaCustomer: string;
   namaSales: string | null;
   picCustomer: string | null;
@@ -197,12 +204,43 @@ export type SuratPenawaranListDTO = {
   items: PenawaranItemRahasiaDTO[];
   subtotal: number;
   totalModalHpp: number;
+  totalModalHppTerbaru: number;
+  totalOngkirSemua: number;
   totalKemasanSemua: number;
   totalCrnSemua: number;
   estimasiLabaBersih: number;
+  estimasiLabaAktual: number;
+  hasKenaikanHpp: boolean;
+  isRugiAktual: boolean;
   pajakPersen: number;
   nominalPajak: number;
   grandTotal: number;
+  jadwalSalesAktif?: {
+    nomorKunjungan: string;
+    salesNama: string;
+    status: string;
+  } | null;
+};
+
+export type AlertHargaDealDTO = {
+  id: string;
+  penawaranId: string;
+  nomorSurat: string;
+  tanggalDeal: string;
+  namaCustomer: string;
+  cabangHargaId: string | null;
+  barangKey: string; // "PRODUK:<id>" | "BAHAN:<id>"
+  kodeBarang: string;
+  namaBarang: string;
+  satuan: string;
+  hargaDealNetSatuan: number;
+  hppSaatDeal: number;
+  hppTerbaru: number;
+  selisihHpp: number;
+  marginAktualSatuan: number;
+  marginAktualPersen: number;
+  level: "MERAH" | "KUNING";
+  alasan: string;
 };
 
 export type FilterPenawaranParams = {
@@ -258,6 +296,51 @@ export async function getPenawaranFilterOptions(): Promise<PenawaranFilterOption
   };
 }
 
+/**
+ * Mengambil peta HPP terbaru real-time seluruh ProdukMixing & BahanMurni
+ * (dipakai untuk Radar HPP Terbaru di /penawaran, Dashboard, & Verifikasi Nego Sales).
+ */
+export async function getLiveHppMaps(): Promise<{
+  produkHppMap: Map<string, number>;
+  bahanHppMap: Map<string, number>;
+}> {
+  const [produkRows, bahanRows] = await Promise.all([
+    prisma.produkMixing.findMany({
+      include: {
+        komponen: {
+          include: {
+            bahan: { select: { hargaSupplier: true } },
+          },
+        },
+      },
+    }),
+    prisma.bahanMurni.findMany({
+      select: { id: true, hargaSupplier: true },
+    }),
+  ]);
+
+  const produkHppMap = new Map<string, number>();
+  for (const p of produkRows) {
+    produkHppMap.set(
+      p.id,
+      hitungHppProdukMixing(
+        p.targetVolume,
+        p.komponen.map((k) => ({
+          takaran: k.takaran,
+          hargaSupplier: Number(k.bahan.hargaSupplier),
+        }))
+      )
+    );
+  }
+
+  const bahanHppMap = new Map<string, number>();
+  for (const b of bahanRows) {
+    bahanHppMap.set(b.id, toMoney(Number(b.hargaSupplier)));
+  }
+
+  return { produkHppMap, bahanHppMap };
+}
+
 export async function getSuratPenawaranList(
   filter?: FilterPenawaranParams
 ): Promise<SuratPenawaranListDTO[]> {
@@ -303,22 +386,43 @@ export async function getSuratPenawaranList(
     where.tanggal = dateFilter;
   }
 
-  const rows = await prisma.suratPenawaran.findMany({
-    where,
-    include: {
-      items: {
-        include: {
-          produk: {
-            select: { kodeProduk: true, namaProduk: true, satuanTarget: true },
+  const [rows, { produkHppMap, bahanHppMap }] = await Promise.all([
+    prisma.suratPenawaran.findMany({
+      where,
+      include: {
+        cabangHarga: { select: { id: true, nama: true, kode: true } },
+        kunjunganSales: {
+          where: {
+            status: {
+              in: [
+                "TERJADWAL",
+                "MENUNGGU_VERIFIKASI_NEGO",
+                "MENUNGGU_VERIFIKASI_BATAL",
+              ],
+            },
           },
-          bahanMurni: {
-            select: { kodeBahan: true, nama: true, satuan: true },
+          select: {
+            nomorKunjungan: true,
+            status: true,
+            sales: { select: { nama: true } },
+          },
+          take: 1,
+        },
+        items: {
+          include: {
+            produk: {
+              select: { kodeProduk: true, namaProduk: true, satuanTarget: true },
+            },
+            bahanMurni: {
+              select: { kodeBahan: true, nama: true, satuan: true },
+            },
           },
         },
       },
-    },
-    orderBy: [{ tanggal: "desc" }, { createdAt: "desc" }],
-  });
+      orderBy: [{ tanggal: "desc" }, { createdAt: "desc" }],
+    }),
+    getLiveHppMaps(),
+  ]);
 
   // Fallback baca nama_alias langsung dari DB jika PrismaClient di memori dev server belum di-restart
   const allItemIds = rows.flatMap((r) => r.items.map((it) => it.id));
@@ -345,7 +449,15 @@ export async function getSuratPenawaranList(
 
       const qty = Number(it.qty) || 0;
       const hppSnapshot = toMoney(Number(it.hppSnapshot));
+      const hppTerbaru = isProduk
+        ? (produkHppMap.get(it.produkId!) ?? hppSnapshot)
+        : it.bahanMurniId
+          ? (bahanHppMap.get(it.bahanMurniId) ?? hppSnapshot)
+          : hppSnapshot;
+      const selisihHpp = toMoney(hppTerbaru - hppSnapshot);
+
       const markupPersen = Number(it.markupPersen) || 0;
+      const ongkirPerSatuan = toMoney(Number(it.ongkirPerSatuan ?? 0));
       const crnPerUnit = toMoney(Number(it.crnPerUnit));
       const biayaKemasanSatuan = toMoney(Number(it.biayaKemasan));
       const qtyKemasan = it.kemasanDariKita
@@ -356,6 +468,7 @@ export async function getSuratPenawaranList(
         hppSnapshot,
         qty,
         markupPersen,
+        ongkirPerSatuan,
         crnPerUnit,
         kemasanDariKita: it.kemasanDariKita,
         biayaKemasan: biayaKemasanSatuan,
@@ -365,6 +478,13 @@ export async function getSuratPenawaranList(
       const hargaJualFinal = toMoney(Number(it.hargaJualFinal));
       const hargaSatuanAkhir =
         qty > 0 ? toMoney(hargaJualFinal / qty) : kalkulasi.hargaSatuanMelebur;
+      const marginAktualTotal = toMoney(
+        hargaJualFinal -
+          (hppTerbaru * qty +
+            kalkulasi.totalOngkir +
+            kalkulasi.totalBiayaKemasan +
+            kalkulasi.totalCrn)
+      );
 
       return {
         id: it.id,
@@ -377,7 +497,11 @@ export async function getSuratPenawaranList(
         satuan,
         qty,
         hppSnapshot,
+        hppTerbaru,
+        selisihHpp,
         markupPersen,
+        ongkirPerSatuan,
+        totalOngkir: kalkulasi.totalOngkir,
         hargaSatuanSetelahMarkup: kalkulasi.hargaSatuanSetelahMarkup,
         kemasanDariKita: it.kemasanDariKita,
         namaKemasan: it.namaKemasan,
@@ -388,6 +512,7 @@ export async function getSuratPenawaranList(
         totalCrn: kalkulasi.totalCrn,
         hargaSatuanAkhir,
         hargaJualFinal,
+        marginAktualTotal,
       };
     });
 
@@ -397,6 +522,12 @@ export async function getSuratPenawaranList(
     const totalModalHpp = toMoney(
       items.reduce((sum, it) => sum + it.hppSnapshot * it.qty, 0)
     );
+    const totalModalHppTerbaru = toMoney(
+      items.reduce((sum, it) => sum + it.hppTerbaru * it.qty, 0)
+    );
+    const totalOngkirSemua = toMoney(
+      items.reduce((sum, it) => sum + it.totalOngkir, 0)
+    );
     const totalKemasanSemua = toMoney(
       items.reduce((sum, it) => sum + it.totalBiayaKemasan, 0)
     );
@@ -404,11 +535,25 @@ export async function getSuratPenawaranList(
       items.reduce((sum, it) => sum + it.totalCrn, 0)
     );
     const estimasiLabaBersih = toMoney(
-      subtotal - (totalModalHpp + totalKemasanSemua + totalCrnSemua)
+      subtotal -
+        (totalModalHpp + totalOngkirSemua + totalKemasanSemua + totalCrnSemua)
     );
+    const estimasiLabaAktual = toMoney(
+      subtotal -
+        (totalModalHppTerbaru +
+          totalOngkirSemua +
+          totalKemasanSemua +
+          totalCrnSemua)
+    );
+    const hasKenaikanHpp = items.some((it) => it.selisihHpp > 0);
+    const isRugiAktual = totalModalHppTerbaru > 0 && estimasiLabaAktual <= 0;
 
-    const nominalPajak = toMoney(subtotal * (r.pajakPersen / 100));
-    const grandTotal = toMoney(subtotal + nominalPajak);
+    // Samakan pembulatan per baris dengan PDF Surat Penawaran agar 0 selisih Rp 1
+    const ppnMult = r.pajakPersen > 0 ? 1 + r.pajakPersen / 100 : 1;
+    const grandTotal = toMoney(
+      items.reduce((sum, it) => sum + toMoney(it.hargaJualFinal * ppnMult), 0)
+    );
+    const nominalPajak = toMoney(grandTotal - subtotal);
     const ringkasanBarang = items
       .map((it) =>
         it.namaAlias && it.namaAlias.trim() !== ""
@@ -420,6 +565,8 @@ export async function getSuratPenawaranList(
     return {
       id: r.id,
       nomorSurat: r.nomorSurat,
+      cabangHargaId: r.cabangHargaId ?? null,
+      cabangHargaNama: r.cabangHarga?.nama ?? null,
       namaCustomer: r.namaCustomer,
       namaSales: r.namaSales,
       picCustomer: r.picCustomer,
@@ -432,13 +579,132 @@ export async function getSuratPenawaranList(
       items,
       subtotal,
       totalModalHpp,
+      totalModalHppTerbaru,
+      totalOngkirSemua,
       totalKemasanSemua,
       totalCrnSemua,
       estimasiLabaBersih,
+      estimasiLabaAktual,
+      hasKenaikanHpp,
+      isRugiAktual,
       pajakPersen: r.pajakPersen,
       nominalPajak,
       grandTotal,
+      jadwalSalesAktif: r.kunjunganSales[0]
+        ? {
+            nomorKunjungan: r.kunjunganSales[0].nomorKunjungan,
+            salesNama: r.kunjunganSales[0].sales.nama,
+            status: r.kunjunganSales[0].status,
+          }
+        : null,
     };
+  });
+}
+
+/**
+ * Radar Harga DEAL Kedaluwarsa (Khusus Super Admin):
+ * Memeriksa SPH DEAL terbaru per (Customer Aktif + Barang).
+ * Jika kenaikan harga Bahan Murni membuat margin aktual <= 0 (RUGI) atau < 5% (MENIPIS),
+ * sistem mengeluarkan alert agar Owner segera menerbitkan Surat Penawaran baru.
+ * Begitu Customer tersebut punya SPH DEAL baru yang sudah aman, alert lama otomatis hilang!
+ */
+export async function getAlertHargaDealKedaluwarsa(): Promise<AlertHargaDealDTO[]> {
+  const [customersAktif, allDeals] = await Promise.all([
+    prisma.customer.findMany({
+      where: { isActive: true },
+      select: { nama: true },
+    }),
+    getSuratPenawaranList(),
+  ]);
+
+  const activeCustomerSet = new Set(
+    customersAktif.map((c) => c.nama.trim().toLowerCase())
+  );
+
+  // Urutan getSuratPenawaranList() sudah tanggal DESC, createdAt DESC -> entri pertama per (customer+barang) adalah DEAL terbaru!
+  const seenKey = new Set<string>();
+  const alerts: AlertHargaDealDTO[] = [];
+
+  for (const sph of allDeals) {
+    if (sph.status !== "DEAL") continue;
+    const custKey = sph.namaCustomer.trim().toLowerCase();
+    if (!activeCustomerSet.has(custKey)) continue;
+
+    for (const it of sph.items) {
+      const barangKey = it.produkId
+        ? `PRODUK:${it.produkId}`
+        : it.bahanMurniId
+          ? `BAHAN:${it.bahanMurniId}`
+          : null;
+      if (!barangKey || it.qty <= 0) continue;
+
+      const pairKey = `${custKey}|${barangKey}`;
+      if (seenKey.has(pairKey)) continue; // Sudah ada DEAL lebih baru untuk customer+barang ini
+      seenKey.add(pairKey);
+
+      const hargaDealNetSatuan = toMoney(
+        (it.hargaJualFinal -
+          it.totalBiayaKemasan -
+          it.totalCrn -
+          it.totalOngkir) /
+          it.qty
+      );
+      const marginAktualSatuan = toMoney(hargaDealNetSatuan - it.hppTerbaru);
+      const marginAktualPersen =
+        it.hppTerbaru > 0
+          ? Number(((marginAktualSatuan / it.hppTerbaru) * 100).toFixed(1))
+          : 0;
+
+      if (marginAktualSatuan <= 0) {
+        alerts.push({
+          id: `${sph.id}-${it.id}`,
+          penawaranId: sph.id,
+          nomorSurat: sph.nomorSurat,
+          tanggalDeal: sph.tanggal,
+          namaCustomer: sph.namaCustomer,
+          cabangHargaId: sph.cabangHargaId,
+          barangKey,
+          kodeBarang: it.kodeBarang,
+          namaBarang: it.namaBarang,
+          satuan: it.satuan,
+          hargaDealNetSatuan,
+          hppSaatDeal: it.hppSnapshot,
+          hppTerbaru: it.hppTerbaru,
+          selisihHpp: it.selisihHpp,
+          marginAktualSatuan,
+          marginAktualPersen,
+          level: "MERAH",
+          alasan:
+            "Harga DEAL lama sudah di bawah / sama dengan HPP terbaru — wajib buat penawaran baru!",
+        });
+      } else if (it.selisihHpp > 0 && marginAktualPersen < 5) {
+        alerts.push({
+          id: `${sph.id}-${it.id}`,
+          penawaranId: sph.id,
+          nomorSurat: sph.nomorSurat,
+          tanggalDeal: sph.tanggal,
+          namaCustomer: sph.namaCustomer,
+          cabangHargaId: sph.cabangHargaId,
+          barangKey,
+          kodeBarang: it.kodeBarang,
+          namaBarang: it.namaBarang,
+          satuan: it.satuan,
+          hargaDealNetSatuan,
+          hppSaatDeal: it.hppSnapshot,
+          hppTerbaru: it.hppTerbaru,
+          selisihHpp: it.selisihHpp,
+          marginAktualSatuan,
+          marginAktualPersen,
+          level: "KUNING",
+          alasan: `HPP bahan naik — margin tinggal ${marginAktualPersen}%, pertimbangkan penawaran baru.`,
+        });
+      }
+    }
+  }
+
+  return alerts.sort((a, b) => {
+    if (a.level !== b.level) return a.level === "MERAH" ? -1 : 1;
+    return a.marginAktualSatuan - b.marginAktualSatuan;
   });
 }
 
@@ -718,6 +984,37 @@ export async function getProdukMixingMasterList(): Promise<
 }
 
 // =====================================================================
+//  PENGATURAN KATALOG HARGA RESMI (LOCK MARGIN & PPN DARI SUPER ADMIN)
+// =====================================================================
+
+export type PengaturanKatalogDTO = {
+  globalMarginPersen: number;
+  ppnPersen: number;
+  updatedByNama: string | null;
+  updatedAtLabel: string | null;
+};
+
+export async function getPengaturanKatalog(): Promise<PengaturanKatalogDTO> {
+  const row = await prisma.pengaturanKatalog.findUnique({
+    where: { id: "default" },
+  });
+  if (!row) {
+    return {
+      globalMarginPersen: 10,
+      ppnPersen: 11,
+      updatedByNama: null,
+      updatedAtLabel: null,
+    };
+  }
+  return {
+    globalMarginPersen: Number(row.globalMarginPersen),
+    ppnPersen: Number(row.ppnPersen),
+    updatedByNama: row.updatedByNama ?? null,
+    updatedAtLabel: formatWaktuWIB(row.updatedAt),
+  };
+}
+
+// =====================================================================
 //  QUERY KATALOG HARGA (PRICE LIST GENERATOR) — HANYA DATA AKTIF
 // =====================================================================
 
@@ -728,6 +1025,21 @@ export type KatalogHargaItemDTO = {
   kategori: "Produk Racikan" | "Bahan Murni";
   satuan: string;
   hppAsli: number;
+};
+
+/**
+ * DTO Katalog Harga khusus Admin non-SuperAdmin:
+ * Harga jual sudah dihitung di server dari pengaturan terkunci Super Admin.
+ * HPP asli, % margin, dan % PPN TIDAK pernah dikirim ke browser Admin.
+ */
+export type KatalogHargaLockedItemDTO = {
+  id: string;
+  kode: string;
+  nama: string;
+  kategori: "Produk Racikan" | "Bahan Murni";
+  satuan: string;
+  hargaExclPpn: number;
+  hargaInclPpn: number;
 };
 
 export async function getKatalogHargaItems(): Promise<KatalogHargaItemDTO[]> {
@@ -752,4 +1064,60 @@ export async function getKatalogHargaItems(): Promise<KatalogHargaItemDTO[]> {
       hppAsli: b.hppPerSatuan,
     })),
   ];
+}
+
+export async function getKatalogHargaLockedItems(
+  tambahanOngkirPerSatuan = 0
+): Promise<KatalogHargaLockedItemDTO[]> {
+  const [items, config] = await Promise.all([
+    getKatalogHargaItems(),
+    getPengaturanKatalog(),
+  ]);
+  const margin = Math.max(0, config.globalMarginPersen);
+  const ppn = Math.max(0, config.ppnPersen);
+  const ongkir = toMoney(Math.max(0, Number(tambahanOngkirPerSatuan) || 0));
+
+  return items.map((it) => {
+    const hargaExclPpn = toMoney(it.hppAsli * (1 + margin / 100) + ongkir);
+    const hargaInclPpn = toMoney(hargaExclPpn * (1 + ppn / 100));
+    return {
+      id: it.id,
+      kode: it.kode,
+      nama: it.nama,
+      kategori: it.kategori,
+      satuan: it.satuan,
+      hargaExclPpn,
+      hargaInclPpn,
+    };
+  });
+}
+
+export async function getKatalogHargaLockedByCabang(
+  cabangs: Array<{ id: string; tambahanOngkirPerSatuan?: number }>
+): Promise<Record<string, KatalogHargaLockedItemDTO[]>> {
+  const [items, config] = await Promise.all([
+    getKatalogHargaItems(),
+    getPengaturanKatalog(),
+  ]);
+  const margin = Math.max(0, config.globalMarginPersen);
+  const ppn = Math.max(0, config.ppnPersen);
+
+  const map: Record<string, KatalogHargaLockedItemDTO[]> = {};
+  for (const c of cabangs) {
+    const ongkir = toMoney(Math.max(0, Number(c.tambahanOngkirPerSatuan) || 0));
+    map[c.id] = items.map((it) => {
+      const hargaExclPpn = toMoney(it.hppAsli * (1 + margin / 100) + ongkir);
+      const hargaInclPpn = toMoney(hargaExclPpn * (1 + ppn / 100));
+      return {
+        id: it.id,
+        kode: it.kode,
+        nama: it.nama,
+        kategori: it.kategori,
+        satuan: it.satuan,
+        hargaExclPpn,
+        hargaInclPpn,
+      };
+    });
+  }
+  return map;
 }

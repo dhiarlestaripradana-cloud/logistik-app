@@ -1,4 +1,5 @@
-import { servePdfResponse } from "@/lib/pdf";
+import { resolveCabangScope } from "@/lib/auth-guard";
+import { buildFilterPdfFilename, servePdfResponse } from "@/lib/pdf";
 import { getBukuKas } from "@/modules/kas/queries";
 import { renderBukuKasHtml } from "@/modules/kas/pdf/template";
 import { periodeDefault } from "@/modules/analitik/queries";
@@ -15,6 +16,18 @@ export async function GET(req: Request) {
   return servePdfResponse({
     filename: `buku-kas_${dari}_sd_${sampai}.pdf`,
     landscape: true,
-    renderHtml: async () => renderBukuKasHtml(await getBukuKas(dari, sampai)),
+    permission: "kas",
+    renderHtml: async (ctx) => {
+      const cabangId = resolveCabangScope(ctx, sp.get("cabangId"));
+      const data = await getBukuKas(dari, sampai, cabangId);
+      const cabangPart = data.isGabungan ? "Semua-Cabang" : data.cabangLabel;
+      return {
+        html: renderBukuKasHtml(data),
+        filename: buildFilterPdfFilename("Buku-Kas", [cabangPart], {
+          dari,
+          sampai,
+        }),
+      };
+    },
   });
 }

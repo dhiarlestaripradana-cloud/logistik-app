@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Pencil, Printer, ExternalLink } from "lucide-react";
+import { assertCabangAccess, requirePagePermission } from "@/lib/auth-guard";
 import { getPerjalananDetail } from "@/modules/perjalanan/queries";
 import { STATUS_TRIP_BADGE } from "@/modules/perjalanan/components/perjalanan-table";
 import { Badge } from "@/components/ui/badge";
@@ -14,13 +15,20 @@ export default async function DetailPerjalananPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const ctx = await requirePagePermission("perjalanan");
   const { id } = await params;
   const d = await getPerjalananDetail(id);
   if (!d) notFound();
+  try {
+    assertCabangAccess(ctx, d.cabangId);
+  } catch {
+    notFound();
+  }
 
   const badge = STATUS_TRIP_BADGE[d.status] ?? { level: "ABU" as const, label: d.status };
 
   const info: Array<[string, string]> = [
+    ["Cabang", d.cabangNama],
     ["Tanggal Berangkat", d.tanggalBerangkatLabel],
     ["Armada", d.kendaraanLabel],
     ["Driver", d.driverNama],

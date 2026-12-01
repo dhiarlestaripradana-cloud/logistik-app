@@ -30,6 +30,8 @@ export function renderManifestHtml(data: ManifestRowDTO[]): string {
     table.trip th, table.trip td { border: 1px solid #444; padding: 5px 6px; vertical-align: top; }
     table.trip th { background: #efefef; font-size: 9px; letter-spacing: 0.3px; text-align: left; }
     table.trip tr { page-break-inside: avoid; }
+    table.trip thead { display: table-header-group; }
+    table.trip tfoot { display: table-row-group; }
     tfoot td { background: #efefef; font-weight: bold; text-align: right; }
 
     .ttd { display: flex; justify-content: space-between; margin-top: 26px; page-break-inside: avoid; }

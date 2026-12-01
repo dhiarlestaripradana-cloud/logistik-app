@@ -17,7 +17,9 @@ import {
   Box,
   Building2,
   Truck,
+  Send,
 } from "lucide-react";
+import type { SalesOptionDTO } from "@/modules/sales-user/queries";
 import { formatRupiah, toMoney } from "@/lib/utils/date";
 import { cn } from "@/lib/utils/cn";
 import {
@@ -297,14 +299,16 @@ function KatalogSearchSelect({
   produkList,
   bahanList,
   preferredSupplierName,
+  isLockedPricing = false,
   error,
 }: {
-  mode: ModeItem;
+  mode: ModeItem | "ALL";
   value: string;
   onChange: (id: string) => void;
   produkList: ProdukMixingOpsiDTO[];
   bahanList: BahanMurniOpsiDTO[];
   preferredSupplierName?: string;
+  isLockedPricing?: boolean;
   error?: string;
 }) {
   const [cari, setCari] = useState("");
@@ -313,6 +317,36 @@ function KatalogSearchSelect({
   const opsi = useMemo(() => {
     const q = cari.trim().toLowerCase();
     const pref = (preferredSupplierName ?? "").trim().toLowerCase();
+    if (mode === "ALL") {
+      const semua = [
+        ...produkList.map((p) => ({
+          id: `PRODUK:${p.id}`,
+          kode: p.kodeProduk,
+          nama: p.namaProduk,
+          satuan: p.satuanTarget,
+          hpp: p.hppPerSatuan,
+          sublabel: `Satuan: ${p.satuanTarget}`,
+          isPreferredSupplier: false,
+        })),
+        ...bahanList.map((b) => ({
+          id: `BAHAN:${b.id}`,
+          kode: b.kodeBahan,
+          nama: b.nama,
+          satuan: b.satuan,
+          hpp: b.hppPerSatuan,
+          sublabel: `Satuan: ${b.satuan}`,
+          isPreferredSupplier: false,
+        })),
+      ];
+      return semua
+        .filter(
+          (x) =>
+            !q ||
+            x.kode.toLowerCase().includes(q) ||
+            x.nama.toLowerCase().includes(q)
+        )
+        .sort((a, b) => a.nama.localeCompare(b.nama));
+    }
     if (mode === "PRODUK") {
       return produkList
         .filter(
@@ -327,7 +361,9 @@ function KatalogSearchSelect({
           nama: p.namaProduk,
           satuan: p.satuanTarget,
           hpp: p.hppPerSatuan,
-          sublabel: `Target ${p.targetVolume} ${p.satuanTarget} · ${p.jumlahKomponen} bahan`,
+          sublabel: isLockedPricing
+            ? `Satuan: ${p.satuanTarget}`
+            : `Target ${p.targetVolume} ${p.satuanTarget} · ${p.jumlahKomponen} bahan`,
           isPreferredSupplier: false,
         }));
     }
@@ -351,7 +387,9 @@ function KatalogSearchSelect({
           hpp: b.hppPerSatuan,
           sublabel: b.namaSupplier
             ? `${b.namaSupplier} · per ${b.satuan}`
-            : `Bahan Murni · per ${b.satuan}`,
+            : isLockedPricing
+              ? `Satuan: ${b.satuan}`
+              : `Bahan Murni · per ${b.satuan}`,
           isPreferredSupplier,
         };
       })
@@ -361,10 +399,37 @@ function KatalogSearchSelect({
         }
         return a.nama.localeCompare(b.nama);
       });
-  }, [mode, cari, produkList, bahanList, preferredSupplierName]);
+  }, [mode, cari, produkList, bahanList, preferredSupplierName, isLockedPricing]);
 
   const terpilih = useMemo(() => {
     if (!value) return null;
+    if (mode === "ALL") {
+      if (value.startsWith("PRODUK:")) {
+        const rawId = value.slice("PRODUK:".length);
+        const p = produkList.find((x) => x.id === rawId);
+        return p
+          ? {
+              kode: p.kodeProduk,
+              nama: p.namaProduk,
+              satuan: p.satuanTarget,
+              hpp: p.hppPerSatuan,
+            }
+          : null;
+      }
+      if (value.startsWith("BAHAN:")) {
+        const rawId = value.slice("BAHAN:".length);
+        const b = bahanList.find((x) => x.id === rawId);
+        return b
+          ? {
+              kode: b.kodeBahan,
+              nama: b.nama,
+              satuan: b.satuan,
+              hpp: b.hppPerSatuan,
+            }
+          : null;
+      }
+      return null;
+    }
     if (mode === "PRODUK") {
       const p = produkList.find((x) => x.id === value);
       return p
@@ -410,7 +475,7 @@ function KatalogSearchSelect({
               </span>
             </div>
             <div className="mt-0.5 text-xs text-slate-500">
-              Harga Patokan / HPP:{" "}
+              {isLockedPricing ? "Harga Katalog:" : "Harga Patokan / HPP:"}{" "}
               <span className="font-semibold text-slate-700">
                 {formatRupiah(terpilih.hpp)}
               </span>{" "}
@@ -419,9 +484,11 @@ function KatalogSearchSelect({
           </div>
         ) : (
           <span className="text-slate-400">
-            {mode === "PRODUK"
-              ? "Pilih atau cari Produk Racikan..."
-              : "Pilih atau cari Bahan Murni..."}
+            {mode === "ALL"
+              ? "Pilih atau cari barang..."
+              : mode === "PRODUK"
+                ? "Pilih atau cari Produk Racikan..."
+                : "Pilih atau cari Bahan Murni..."}
           </span>
         )}
         <Search size={16} className="ml-2 shrink-0 text-slate-400" />
@@ -439,9 +506,13 @@ function KatalogSearchSelect({
               value={cari}
               onChange={(e) => setCari(e.target.value)}
               placeholder={
-                mode === "PRODUK"
-                  ? "Ketik kode atau nama produk racikan..."
-                  : "Ketik kode, nama bahan murni, atau nama supplier..."
+                mode === "ALL"
+                  ? "Ketik kode atau nama barang..."
+                  : mode === "PRODUK"
+                    ? "Ketik kode atau nama produk racikan..."
+                    : isLockedPricing
+                      ? "Ketik kode atau nama bahan murni..."
+                      : "Ketik kode, nama bahan murni, atau nama supplier..."
               }
               className="w-full rounded-lg border border-slate-200 py-1.5 pl-8 pr-3 text-xs focus:border-slate-900 focus:outline-none"
               autoFocus
@@ -451,9 +522,11 @@ function KatalogSearchSelect({
           <div className="max-h-56 divide-y divide-slate-100 overflow-y-auto">
             {opsi.length === 0 ? (
               <div className="py-6 text-center text-xs text-slate-400">
-                {mode === "PRODUK"
-                  ? "Tidak ada produk racikan yang cocok."
-                  : "Tidak ada bahan murni yang cocok."}
+                {mode === "ALL"
+                  ? "Tidak ada barang yang cocok."
+                  : mode === "PRODUK"
+                    ? "Tidak ada produk racikan yang cocok."
+                    : "Tidak ada bahan murni yang cocok."}
               </div>
             ) : (
               opsi.map((item) => (
@@ -521,29 +594,72 @@ function KatalogSearchSelect({
 // ---------------------------------------------------------------------
 //  KOMPONEN UTAMA: FORM BUAT / EDIT PENAWARAN (Multi-Kemasan + CRN + Nego Supplier)
 // ---------------------------------------------------------------------
+type CabangHargaOpsi = {
+  id: string;
+  kode: string;
+  nama: string;
+  tambahanOngkirPerSatuan?: number;
+};
+
+type PrefillPenawaran = {
+  namaCustomer?: string;
+  picCustomer?: string;
+  namaSales?: string;
+  cabangHargaId?: string;
+  produkId?: string;
+  bahanMurniId?: string;
+};
+
 export function FormPenawaranBaru({
   produkList,
   bahanList,
   customerList = [],
   supplierList = [],
+  cabangs = [],
+  salesOptions = [],
+  hargaKatalogByCabang,
   defaultTanggal,
   initialData,
+  prefill,
+  isLockedPricing = false,
+  defaultMarkupPersen = 20,
+  lockedPpnPersen = 11,
 }: {
   produkList: ProdukMixingOpsiDTO[];
   bahanList: BahanMurniOpsiDTO[];
   customerList?: CustomerPenawaranOpsiDTO[];
   supplierList?: SupplierPenawaranOpsiDTO[];
+  cabangs?: CabangHargaOpsi[];
+  salesOptions?: SalesOptionDTO[];
+  hargaKatalogByCabang?: Record<string, Record<string, number>>;
   defaultTanggal: string;
   initialData?: SuratPenawaranListDTO;
+  prefill?: PrefillPenawaran;
+  isLockedPricing?: boolean;
+  defaultMarkupPersen?: number;
+  lockedPpnPersen?: number;
 }) {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
   const [suksesInfo, setSuksesInfo] = useState<{
     id: string;
     nomorSurat: string;
+    nomorKunjungan?: string;
   } | null>(null);
 
+  // State opsional: Langsung lempar & jadwalkan SPH ke HP Sales
+  const [lemparSalesAktif, setLemparSalesAktif] = useState(false);
+  const [lemparSalesId, setLemparSalesId] = useState(
+    () => salesOptions[0]?.id ?? ""
+  );
+  const [lemparTanggal, setLemparTanggal] = useState(defaultTanggal);
+  const [lemparCatatan, setLemparCatatan] = useState("");
+
+  const defaultCabangHargaId =
+    initialData?.cabangHargaId ?? prefill?.cabangHargaId ?? cabangs[0]?.id ?? "";
+
   const initialSumber: SumberPerusahaan = useMemo(() => {
+    if (isLockedPricing) return "CUSTOMER";
     if (initialData) {
       const matchSupplier = supplierList.some(
         (s) => s.namaPt.toLowerCase() === initialData.namaCustomer.toLowerCase()
@@ -556,7 +672,7 @@ export function FormPenawaranBaru({
       }
     }
     return "CUSTOMER";
-  }, [initialData, supplierList, customerList]);
+  }, [isLockedPricing, initialData, supplierList, customerList]);
 
   const [sumberPerusahaan, setSumberPerusahaan] =
     useState<SumberPerusahaan>(initialSumber);
@@ -567,6 +683,8 @@ export function FormPenawaranBaru({
         it.produkId ? "PRODUK" : "BAHAN"
       );
     }
+    if (prefill?.bahanMurniId) return ["BAHAN"];
+    if (prefill?.produkId) return ["PRODUK"];
     return [
       initialSumber === "SUPPLIER"
         ? "BAHAN"
@@ -588,6 +706,7 @@ export function FormPenawaranBaru({
     defaultValues: initialData
       ? {
           id: initialData.id,
+          cabangHargaId: defaultCabangHargaId,
           sumberPerusahaan: initialSumber,
           namaCustomer: initialData.namaCustomer,
           namaSales: initialData.namaSales ?? "",
@@ -611,21 +730,22 @@ export function FormPenawaranBaru({
           })),
         }
       : {
+          cabangHargaId: defaultCabangHargaId,
           sumberPerusahaan: "CUSTOMER",
-          namaCustomer: "",
-          namaSales: "",
-          picCustomer: "",
+          namaCustomer: prefill?.namaCustomer ?? "",
+          namaSales: prefill?.namaSales ?? "",
+          picCustomer: prefill?.picCustomer ?? "",
           tanggal: defaultTanggal,
           pajakPersen: 0,
           status: "DRAFT",
           catatan: "",
           items: [
             {
-              produkId: "",
-              bahanMurniId: "",
+              produkId: prefill?.produkId ?? "",
+              bahanMurniId: prefill?.bahanMurniId ?? "",
               namaAlias: "",
               qty: 1,
-              markupPersen: 20,
+              markupPersen: isLockedPricing ? 0 : defaultMarkupPersen,
               hargaNegoSatuan: 0,
               crnPerUnit: 0,
               kemasanDariKita: false,
@@ -644,8 +764,37 @@ export function FormPenawaranBaru({
 
   const watchedItems = useWatch({ control, name: "items" }) ?? [];
   const watchedPajakPersen = useWatch({ control, name: "pajakPersen" }) ?? 0;
+  const watchedStatus = useWatch({ control, name: "status" }) ?? "DRAFT";
   const watchedNamaCustomer =
     useWatch({ control, name: "namaCustomer" }) ?? "";
+  const watchedCabangHargaId =
+    useWatch({ control, name: "cabangHargaId" }) ?? defaultCabangHargaId;
+
+  const ongkirCabangAktif = useMemo(() => {
+    if (isLockedPricing || sumberPerusahaan === "SUPPLIER") return 0;
+    const c = cabangs.find((x) => x.id === watchedCabangHargaId) ?? cabangs[0];
+    return toMoney(Math.max(0, Number(c?.tambahanOngkirPerSatuan ?? 0)));
+  }, [isLockedPricing, sumberPerusahaan, cabangs, watchedCabangHargaId]);
+
+  const effectiveProdukList = useMemo(() => {
+    if (!isLockedPricing || !hargaKatalogByCabang) return produkList;
+    const priceMap = hargaKatalogByCabang[watchedCabangHargaId];
+    if (!priceMap) return produkList;
+    return produkList.map((p) => ({
+      ...p,
+      hppPerSatuan: priceMap[`PRODUK:${p.id}`] ?? p.hppPerSatuan,
+    }));
+  }, [isLockedPricing, hargaKatalogByCabang, watchedCabangHargaId, produkList]);
+
+  const effectiveBahanList = useMemo(() => {
+    if (!isLockedPricing || !hargaKatalogByCabang) return bahanList;
+    const priceMap = hargaKatalogByCabang[watchedCabangHargaId];
+    if (!priceMap) return bahanList;
+    return bahanList.map((b) => ({
+      ...b,
+      hppPerSatuan: priceMap[`BAHAN:${b.id}`] ?? b.hppPerSatuan,
+    }));
+  }, [isLockedPricing, hargaKatalogByCabang, watchedCabangHargaId, bahanList]);
 
   const gantiSumberPerusahaan = (sumberBaru: SumberPerusahaan) => {
     if (sumberBaru === sumberPerusahaan) return;
@@ -679,25 +828,33 @@ export function FormPenawaranBaru({
     } else {
       watchedItems.forEach((it, idx) => {
         if ((Number(it?.markupPersen) || 0) < 0) {
-          setValue(`items.${idx}.markupPersen`, 20, { shouldValidate: false });
+          setValue(`items.${idx}.markupPersen`, defaultMarkupPersen, {
+            shouldValidate: false,
+          });
         }
       });
     }
   };
 
   const produkMap = useMemo(
-    () => new Map(produkList.map((p) => [p.id, p])),
-    [produkList]
+    () => new Map(effectiveProdukList.map((p) => [p.id, p])),
+    [effectiveProdukList]
   );
   const bahanMap = useMemo(
-    () => new Map(bahanList.map((b) => [b.id, b])),
-    [bahanList]
+    () => new Map(effectiveBahanList.map((b) => [b.id, b])),
+    [effectiveBahanList]
   );
 
-  // Map HPP snapshot historis saat mode Edit agar HPP penawaran lama tidak tertimpa harga hari ini
+  // Map harga/HPP snapshot historis saat mode Edit:
+  // - Super Admin: mempertahankan HPP snapshot asli penawaran lama
+  // - Admin Penawaran (locked pricing): mempertahankan harga satuan dasar asli item pada SPH ini
+  //   selama Wilayah Cabang tidak diganti (agar item lama tidak mendadak naik/turun mengikuti Global Margin baru)
   const historicalHppMap = useMemo(() => {
     const map = new Map<string, number>();
     if (!initialData) return map;
+    if (isLockedPricing && watchedCabangHargaId !== defaultCabangHargaId) {
+      return map;
+    }
     for (const oldItem of initialData.items) {
       if (oldItem.produkId) {
         map.set(`PRODUK:${oldItem.produkId}`, oldItem.hppSnapshot);
@@ -706,9 +863,9 @@ export function FormPenawaranBaru({
       }
     }
     return map;
-  }, [initialData]);
+  }, [initialData, isLockedPricing, watchedCabangHargaId, defaultCabangHargaId]);
 
-  // Kalkulasi real-time per baris (Customer: Markup+Kemasan+CRN | Supplier: Harga Nego langsung)
+  // Kalkulasi real-time per baris (Customer: Markup+Ongkir+Kemasan+CRN | Supplier: Harga Nego langsung)
   const rincianBaris = useMemo(() => {
     return watchedItems.map((it) => {
       let hppSnapshot = 0;
@@ -737,6 +894,8 @@ export function FormPenawaranBaru({
         const hargaJualFinal = toMoney(hargaNegoSatuan * qty);
         return {
           hppSnapshot: toMoney(hppSnapshot),
+          ongkirPerSatuanEfektif: 0,
+          totalOngkir: 0,
           hargaSatuanSetelahMarkup: hargaNegoSatuan,
           crnPerUnitEfektif: 0,
           totalCrn: 0,
@@ -752,7 +911,8 @@ export function FormPenawaranBaru({
       const hasil = hitungHargaJualItem({
         hppSnapshot,
         qty: Number(it?.qty) || 0,
-        markupPersen: Number(it?.markupPersen) || 0,
+        markupPersen: isLockedPricing ? 0 : Number(it?.markupPersen) || 0,
+        ongkirPerSatuan: ongkirCabangAktif,
         crnPerUnit: Number(it?.crnPerUnit) || 0,
         kemasanDariKita: Boolean(it?.kemasanDariKita),
         biayaKemasan: Number(it?.biayaKemasan) || 0,
@@ -764,7 +924,15 @@ export function FormPenawaranBaru({
         satuan,
       };
     });
-  }, [watchedItems, produkMap, bahanMap, historicalHppMap, sumberPerusahaan]);
+  }, [
+    watchedItems,
+    produkMap,
+    bahanMap,
+    historicalHppMap,
+    sumberPerusahaan,
+    isLockedPricing,
+    ongkirCabangAktif,
+  ]);
 
   const ringkasan = useMemo(() => {
     const subtotal = toMoney(
@@ -773,9 +941,20 @@ export function FormPenawaranBaru({
     const totalCrnSemua = toMoney(
       rincianBaris.reduce((sum, r) => sum + r.totalCrn, 0)
     );
-    const pajakPersen = Math.max(0, Number(watchedPajakPersen) || 0);
-    const nominalPajak = toMoney(subtotal * (pajakPersen / 100));
-    const grandTotal = toMoney(subtotal + nominalPajak);
+    const pajakPersen = isLockedPricing
+      ? Number(watchedPajakPersen) > 0
+        ? Math.max(0, Number(lockedPpnPersen) || 0)
+        : 0
+      : Math.max(0, Number(watchedPajakPersen) || 0);
+    const ppnMultiplier = pajakPersen > 0 ? 1 + pajakPersen / 100 : 1;
+    // Samakan pembulatan per baris dengan generator PDF agar 100% identik
+    const grandTotal = toMoney(
+      rincianBaris.reduce(
+        (sum, r) => sum + toMoney(r.hargaJualFinal * ppnMultiplier),
+        0
+      )
+    );
+    const nominalPajak = toMoney(grandTotal - subtotal);
     const totalModalHppAwal = toMoney(
       rincianBaris.reduce(
         (sum, r, i) => sum + r.hppSnapshot * (Number(watchedItems[i]?.qty) || 0),
@@ -787,6 +966,7 @@ export function FormPenawaranBaru({
         (sum, r, i) =>
           sum +
           r.hppSnapshot * (Number(watchedItems[i]?.qty) || 0) +
+          r.totalOngkir +
           r.totalBiayaKemasan +
           r.totalCrn,
         0
@@ -799,13 +979,14 @@ export function FormPenawaranBaru({
       subtotal,
       totalCrnSemua,
       pajakPersen,
+      ppnMultiplier,
       nominalPajak,
       grandTotal,
       totalModalHppAwal,
       estimasiLabaKotor,
       estimasiPenghematanSupplier,
     };
-  }, [rincianBaris, watchedPajakPersen, watchedItems]);
+  }, [rincianBaris, watchedPajakPersen, watchedItems, isLockedPricing, lockedPpnPersen]);
 
   const gantiModeBaris = (index: number, modeBaru: ModeItem) => {
     setModes((prev) => {
@@ -837,7 +1018,10 @@ export function FormPenawaranBaru({
       bahanMurniId: "",
       namaAlias: "",
       qty: 1,
-      markupPersen: sumberPerusahaan === "SUPPLIER" ? 0 : 20,
+      markupPersen:
+        isLockedPricing || sumberPerusahaan === "SUPPLIER"
+          ? 0
+          : defaultMarkupPersen,
       hargaNegoSatuan: 0,
       crnPerUnit: 0,
       kemasanDariKita: false,
@@ -857,15 +1041,41 @@ export function FormPenawaranBaru({
     setServerError(null);
     setSuksesInfo(null);
 
+    const payload: SuratPenawaranInput = { ...data };
+    if (
+      !initialData &&
+      sumberPerusahaan === "CUSTOMER" &&
+      data.status === "DRAFT" &&
+      lemparSalesAktif
+    ) {
+      if (!lemparSalesId) {
+        setServerError("Pilih akun Sales tujuan untuk melempar penawaran ini.");
+        return;
+      }
+      if (!lemparTanggal) {
+        setServerError("Tanggal jadwal kunjungan Sales wajib diisi.");
+        return;
+      }
+      payload.lemparKeSales = {
+        salesId: lemparSalesId,
+        tanggalJadwal: lemparTanggal,
+        catatanJadwal: lemparCatatan.trim() || undefined,
+      };
+    }
+
     const res = initialData
-      ? await updatePenawaran(initialData.id, data)
-      : await createPenawaran(data);
+      ? await updatePenawaran(initialData.id, payload)
+      : await createPenawaran(payload);
     if (!res.success) {
       setServerError(res.error);
       return;
     }
 
-    setSuksesInfo({ id: res.id, nomorSurat: res.nomorSurat });
+    setSuksesInfo({
+      id: res.id,
+      nomorSurat: res.nomorSurat,
+      nomorKunjungan: res.nomorKunjungan,
+    });
     router.refresh();
   };
 
@@ -890,7 +1100,13 @@ export function FormPenawaranBaru({
                 Surat Penawaran {suksesInfo.nomorSurat} berhasil{" "}
                 {initialData ? "diperbarui" : "disimpan"}!
               </span>{" "}
-              HPP, kemasan &amp; CRN telah dikunci pada snapshot penawaran ini.
+              {suksesInfo.nomorKunjungan ? (
+                <span className="font-semibold text-orange-800">
+                  Sekaligus langsung dijadwalkan ke HP Sales ({suksesInfo.nomorKunjungan})!
+                </span>
+              ) : (
+                "HPP, kemasan & CRN telah dikunci pada snapshot penawaran ini."
+              )}
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -933,40 +1149,42 @@ export function FormPenawaranBaru({
           </span>
         </div>
 
-        {/* Toggle Switch Sumber Perusahaan (Gaya B: Master Customer vs Master Supplier) */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
-          <div className="text-xs font-medium text-slate-600">
-            Sumber Data Perusahaan Tujuan Penawaran:
+        {/* Toggle Switch Sumber Perusahaan (Khusus Super Admin) */}
+        {!isLockedPricing && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+            <div className="text-xs font-medium text-slate-600">
+              Sumber Data Perusahaan Tujuan Penawaran:
+            </div>
+            <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-xs">
+              <button
+                type="button"
+                onClick={() => gantiSumberPerusahaan("CUSTOMER")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+                  sumberPerusahaan === "CUSTOMER"
+                    ? "bg-blue-600 text-white shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                )}
+              >
+                <Building2 size={14} />
+                Master Customer
+              </button>
+              <button
+                type="button"
+                onClick={() => gantiSumberPerusahaan("SUPPLIER")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+                  sumberPerusahaan === "SUPPLIER"
+                    ? "bg-emerald-600 text-white shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                )}
+              >
+                <Truck size={14} />
+                Master Supplier
+              </button>
+            </div>
           </div>
-          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-xs">
-            <button
-              type="button"
-              onClick={() => gantiSumberPerusahaan("CUSTOMER")}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
-                sumberPerusahaan === "CUSTOMER"
-                  ? "bg-blue-600 text-white shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              )}
-            >
-              <Building2 size={14} />
-              Master Customer
-            </button>
-            <button
-              type="button"
-              onClick={() => gantiSumberPerusahaan("SUPPLIER")}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
-                sumberPerusahaan === "SUPPLIER"
-                  ? "bg-emerald-600 text-white shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              )}
-            >
-              <Truck size={14} />
-              Master Supplier
-            </button>
-          </div>
-        </div>
+        )}
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
           <div
@@ -1060,25 +1278,54 @@ export function FormPenawaranBaru({
 
           <div className="md:col-span-4">
             <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-              Pajak / PPN (%)
+              {isLockedPricing ? "Pajak / PPN" : "Pajak / PPN (%)"}
             </label>
-            <div className="relative">
-              <input
-                type="number"
-                step="0.1"
-                min={0}
-                max={100}
-                {...register("pajakPersen", { valueAsNumber: true })}
-                className="w-full rounded-xl border border-slate-300 py-2.5 pl-3.5 pr-8 text-sm font-medium focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-              />
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
-                %
-              </span>
-            </div>
-            {errors.pajakPersen && (
-              <p className="mt-1 text-xs text-red-600">
-                {errors.pajakPersen.message}
-              </p>
+            {isLockedPricing ? (
+              <label
+                className={cn(
+                  "flex h-[42px] cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 text-sm font-semibold transition",
+                  Number(watchedPajakPersen) > 0
+                    ? "border-emerald-300 bg-emerald-50/70 text-emerald-900"
+                    : "border-slate-300 bg-white text-slate-700 hover:border-slate-400"
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={Number(watchedPajakPersen) > 0}
+                  onChange={(e) =>
+                    setValue("pajakPersen", e.target.checked ? 1 : 0, {
+                      shouldValidate: true,
+                    })
+                  }
+                  className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span>
+                  {Number(watchedPajakPersen) > 0
+                    ? "Gunakan PPN (Incl. PPN)"
+                    : "Tanpa PPN (Excl. PPN)"}
+                </span>
+              </label>
+            ) : (
+              <>
+                <div className="relative">
+                  <input
+                    type="number"
+                    step="any"
+                    min={0}
+                    max={100}
+                    {...register("pajakPersen", { valueAsNumber: true })}
+                    className="w-full rounded-xl border border-slate-300 py-2.5 pl-3.5 pr-8 text-sm font-medium focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                  />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
+                    %
+                  </span>
+                </div>
+                {errors.pajakPersen && (
+                  <p className="mt-1 text-xs text-red-600">
+                    {errors.pajakPersen.message}
+                  </p>
+                )}
+              </>
             )}
           </div>
 
@@ -1099,6 +1346,30 @@ export function FormPenawaranBaru({
             </select>
           </div>
 
+          {sumberPerusahaan === "CUSTOMER" && cabangs.length > 1 && (
+            <div className="md:col-span-12">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Wilayah / Cabang Harga Katalog
+              </label>
+              <select
+                {...register("cabangHargaId")}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10 sm:max-w-sm"
+              >
+                {cabangs.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {isLockedPricing
+                      ? `Cabang ${c.nama} (${c.kode})`
+                      : `Cabang ${c.nama} (${c.kode})${
+                          (c.tambahanOngkirPerSatuan ?? 0) > 0
+                            ? ` · +${formatRupiah(c.tambahanOngkirPerSatuan ?? 0)}/satuan`
+                            : " · Pusat"
+                        }`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="md:col-span-12">
             <label className="mb-1.5 block text-xs font-semibold text-slate-700">
               Catatan / Termin Pembayaran (Opsional)
@@ -1110,6 +1381,111 @@ export function FormPenawaranBaru({
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
             />
           </div>
+
+          {/* Opsi Langsung Lempar & Jadwalkan ke HP Sales */}
+          {!initialData &&
+            sumberPerusahaan === "CUSTOMER" &&
+            watchedStatus === "DRAFT" &&
+            salesOptions.length > 0 && (
+              <div className="md:col-span-12">
+                <div
+                  className={cn(
+                    "rounded-2xl border p-4 transition",
+                    lemparSalesAktif
+                      ? "border-orange-300 bg-orange-50/70"
+                      : "border-slate-200 bg-slate-50/70"
+                  )}
+                >
+                  <label className="flex cursor-pointer items-start gap-3">
+                    <input
+                      type="checkbox"
+                      checked={lemparSalesAktif}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setLemparSalesAktif(checked);
+                        if (checked) {
+                          const targetId = lemparSalesId || salesOptions[0]?.id || "";
+                          setLemparSalesId(targetId);
+                          const s = salesOptions.find((x) => x.id === targetId);
+                          if (s) {
+                            setValue("namaSales", s.nama, {
+                              shouldValidate: false,
+                            });
+                          }
+                        }
+                      }}
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-orange-600"
+                    />
+                    <div className="flex-1">
+                      <div className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                        <Send size={14} className="text-orange-600" />
+                        Langsung Lempar &amp; Jadwalkan Kunjungan Penawaran ke Sales
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        Saat surat penawaran disimpan, otomatis membuat jadwal{" "}
+                        <strong>Penawaran Harga</strong> di HP Sales &amp; menyinkronkan Nama Sales pada PDF.
+                      </p>
+                    </div>
+                  </label>
+
+                  {lemparSalesAktif && (
+                    <div className="mt-3.5 grid grid-cols-1 gap-3 border-t border-orange-200/80 pt-3.5 sm:grid-cols-12">
+                      <div className="sm:col-span-5">
+                        <label className="mb-1 block text-xs font-semibold text-orange-950">
+                          Pilih Akun Sales *
+                        </label>
+                        <select
+                          value={lemparSalesId}
+                          onChange={(e) => {
+                            const nextId = e.target.value;
+                            setLemparSalesId(nextId);
+                            const s = salesOptions.find((x) => x.id === nextId);
+                            if (s) {
+                              setValue("namaSales", s.nama, {
+                                shouldValidate: false,
+                              });
+                            }
+                          }}
+                          className="w-full rounded-xl border border-orange-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:border-orange-500 focus:outline-none"
+                        >
+                          <option value="">-- Pilih Akun Sales --</option>
+                          {salesOptions.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.nama} (@{s.username})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="sm:col-span-3">
+                        <label className="mb-1 block text-xs font-semibold text-orange-950">
+                          Tanggal Jadwal *
+                        </label>
+                        <input
+                          type="date"
+                          value={lemparTanggal}
+                          onChange={(e) => setLemparTanggal(e.target.value)}
+                          className="w-full rounded-xl border border-orange-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:border-orange-500 focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-4">
+                        <label className="mb-1 block text-xs font-semibold text-orange-950">
+                          Catatan untuk Sales (Opsional)
+                        </label>
+                        <input
+                          type="text"
+                          value={lemparCatatan}
+                          onChange={(e) => setLemparCatatan(e.target.value)}
+                          placeholder="Misal: Temui Pak Anton jam 10.00..."
+                          className="w-full rounded-xl border border-orange-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-orange-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
         </div>
       </section>
 
@@ -1132,6 +1508,11 @@ export function FormPenawaranBaru({
                   mengubah Master Bahan Murni selama masih <code>DRAFT</code>.
                   Saat status diubah ke <code>DEAL</code>, harga di Master Bahan
                   Murni &amp; Riwayat Harga otomatis ter-update!
+                </>
+              ) : isLockedPricing ? (
+                <>
+                  Pilih barang dari Katalog Harga resmi, tentukan Qty,{" "}
+                  <strong>CRN per Satuan</strong>, dan opsi kemasan.
                 </>
               ) : (
                 <>
@@ -1161,6 +1542,8 @@ export function FormPenawaranBaru({
             const itemWatch = watchedItems[index];
             const kalkulasi = rincianBaris[index] ?? {
               hppSnapshot: 0,
+              ongkirPerSatuanEfektif: 0,
+              totalOngkir: 0,
               hargaSatuanSetelahMarkup: 0,
               crnPerUnitEfektif: 0,
               totalCrn: 0,
@@ -1205,6 +1588,10 @@ export function FormPenawaranBaru({
                       <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
                         <Package size={14} />
                         Bahan Murni (Mode Nego Harga Supplier)
+                      </span>
+                    ) : isLockedPricing ? (
+                      <span className="text-xs font-semibold text-slate-600">
+                        Item Barang #{index + 1}
                       </span>
                     ) : (
                       <div
@@ -1428,18 +1815,59 @@ export function FormPenawaranBaru({
                 ) : (
                   /* ==================== MODE NORMAL CUSTOMER ==================== */
                   <>
-                    {/* Grid Utama: Pilihan Barang, Qty, Markup, CRN per Satuan, dan Switch Kemasan */}
+                    {/* Grid Utama: Pilihan Barang, Qty, (Markup jika Super Admin), CRN per Satuan, dan Switch Kemasan */}
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
-                      {/* Pilihan Produk Racikan ATAU Bahan Murni */}
-                      <div className="md:col-span-4">
+                      {/* Pilihan Barang (Unified untuk Admin Penawaran, XOR Produk/Bahan untuk Super Admin) */}
+                      <div className={isLockedPricing ? "md:col-span-6" : "md:col-span-4"}>
                         <label className="mb-1 block text-xs font-semibold text-slate-700">
-                          {mode === "PRODUK"
-                            ? "Pilih Produk Racikan"
-                            : "Pilih Bahan Murni"}{" "}
+                          {isLockedPricing
+                            ? "Pilih Barang"
+                            : mode === "PRODUK"
+                              ? "Pilih Produk Racikan"
+                              : "Pilih Bahan Murni"}{" "}
                           <span className="text-red-500">*</span>
                         </label>
 
-                        {mode === "PRODUK" ? (
+                        {isLockedPricing ? (
+                          <KatalogSearchSelect
+                            mode="ALL"
+                            value={
+                              itemWatch?.produkId
+                                ? `PRODUK:${itemWatch.produkId}`
+                                : itemWatch?.bahanMurniId
+                                  ? `BAHAN:${itemWatch.bahanMurniId}`
+                                  : ""
+                            }
+                            onChange={(val) => {
+                              if (val.startsWith("PRODUK:")) {
+                                setValue(
+                                  `items.${index}.produkId`,
+                                  val.slice("PRODUK:".length),
+                                  { shouldValidate: true }
+                                );
+                                setValue(`items.${index}.bahanMurniId`, "", {
+                                  shouldValidate: false,
+                                });
+                              } else if (val.startsWith("BAHAN:")) {
+                                setValue(
+                                  `items.${index}.bahanMurniId`,
+                                  val.slice("BAHAN:".length),
+                                  { shouldValidate: true }
+                                );
+                                setValue(`items.${index}.produkId`, "", {
+                                  shouldValidate: false,
+                                });
+                              }
+                            }}
+                            produkList={effectiveProdukList}
+                            bahanList={effectiveBahanList}
+                            isLockedPricing={true}
+                            error={
+                              itemError?.produkId?.message ??
+                              itemError?.bahanMurniId?.message
+                            }
+                          />
+                        ) : mode === "PRODUK" ? (
                           <KatalogSearchSelect
                             mode="PRODUK"
                             value={itemWatch?.produkId ?? ""}
@@ -1451,8 +1879,9 @@ export function FormPenawaranBaru({
                                 shouldValidate: false,
                               });
                             }}
-                            produkList={produkList}
-                            bahanList={bahanList}
+                            produkList={effectiveProdukList}
+                            bahanList={effectiveBahanList}
+                            isLockedPricing={isLockedPricing}
                             error={itemError?.produkId?.message}
                           />
                         ) : (
@@ -1467,8 +1896,9 @@ export function FormPenawaranBaru({
                                 shouldValidate: false,
                               });
                             }}
-                            produkList={produkList}
-                            bahanList={bahanList}
+                            produkList={effectiveProdukList}
+                            bahanList={effectiveBahanList}
+                            isLockedPricing={isLockedPricing}
                             error={
                               itemError?.bahanMurniId?.message ??
                               itemError?.produkId?.message
@@ -1503,31 +1933,33 @@ export function FormPenawaranBaru({
                         )}
                       </div>
 
-                      {/* Markup Persen */}
-                      <div className="md:col-span-2">
-                        <label className="mb-1 block text-xs font-semibold text-slate-700">
-                          Markup (%) <span className="text-red-500">*</span>
-                        </label>
-                        <div className="relative">
-                          <input
-                            type="number"
-                            step="0.1"
-                            min={0}
-                            {...register(`items.${index}.markupPersen`, {
-                              valueAsNumber: true,
-                            })}
-                            className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-3 pr-8 text-sm font-medium focus:border-slate-900 focus:outline-none"
-                          />
-                          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
-                            %
-                          </span>
+                      {/* Markup Persen (Khusus Super Admin — Admin dikunci dari Katalog Harga) */}
+                      {!isLockedPricing && (
+                        <div className="md:col-span-2">
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">
+                            Markup (%) <span className="text-red-500">*</span>
+                          </label>
+                          <div className="relative">
+                            <input
+                              type="number"
+                              step="any"
+                              min={0}
+                              {...register(`items.${index}.markupPersen`, {
+                                valueAsNumber: true,
+                              })}
+                              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-3 pr-8 text-sm font-medium focus:border-slate-900 focus:outline-none"
+                            />
+                            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
+                              %
+                            </span>
+                          </div>
+                          {itemError?.markupPersen && (
+                            <p className="mt-1 text-xs text-red-600">
+                              {itemError.markupPersen.message}
+                            </p>
+                          )}
                         </div>
-                        {itemError?.markupPersen && (
-                          <p className="mt-1 text-xs text-red-600">
-                            {itemError.markupPersen.message}
-                          </p>
-                        )}
-                      </div>
+                      )}
 
                       {/* CRN per Satuan (Rp) */}
                       <div className="md:col-span-2">
@@ -1536,7 +1968,7 @@ export function FormPenawaranBaru({
                         </label>
                         <input
                           type="number"
-                          step="100"
+                          step="any"
                           min={0}
                           placeholder="0"
                           {...register(`items.${index}.crnPerUnit`, {
@@ -1653,7 +2085,7 @@ export function FormPenawaranBaru({
                             </label>
                             <input
                               type="number"
-                              step="500"
+                              step="any"
                               min={0}
                               placeholder="Contoh: 150000"
                               {...register(`items.${index}.biayaKemasan`, {
@@ -1705,20 +2137,44 @@ export function FormPenawaranBaru({
                     {/* Strip Preview Kalkulasi Baris */}
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2 text-xs">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600">
-                        <span>
-                          HPP:{" "}
-                          <strong className="font-mono text-slate-800">
-                            {formatRupiah(kalkulasi.hppSnapshot)}
-                          </strong>
-                          /{kalkulasi.satuan}
-                        </span>
-                        <span>•</span>
-                        <span>
-                          +Markup ({Number(itemWatch?.markupPersen) || 0}%):{" "}
-                          <strong className="font-mono text-slate-800">
-                            {formatRupiah(kalkulasi.hargaSatuanSetelahMarkup)}
-                          </strong>
-                        </span>
+                        {isLockedPricing ? (
+                          <span>
+                            Harga Katalog:{" "}
+                            <strong className="font-mono text-slate-800">
+                              {formatRupiah(kalkulasi.hargaSatuanSetelahMarkup)}
+                            </strong>
+                            /{kalkulasi.satuan}
+                          </span>
+                        ) : (
+                          <>
+                            <span>
+                              HPP:{" "}
+                              <strong className="font-mono text-slate-800">
+                                {formatRupiah(kalkulasi.hppSnapshot)}
+                              </strong>
+                              /{kalkulasi.satuan}
+                            </span>
+                            <span>•</span>
+                            <span>
+                              +Markup ({Number(itemWatch?.markupPersen) || 0}%):{" "}
+                              <strong className="font-mono text-slate-800">
+                                {formatRupiah(kalkulasi.hargaSatuanSetelahMarkup)}
+                              </strong>
+                            </span>
+                            {kalkulasi.ongkirPerSatuanEfektif > 0 && (
+                              <>
+                                <span>•</span>
+                                <span className="text-amber-700">
+                                  +Ongkir:{" "}
+                                  <strong className="font-mono">
+                                    {formatRupiah(kalkulasi.ongkirPerSatuanEfektif)}/
+                                    {kalkulasi.satuan}
+                                  </strong>
+                                </span>
+                              </>
+                            )}
+                          </>
+                        )}
                         {kalkulasi.crnPerUnitEfektif > 0 && (
                           <>
                             <span>•</span>
@@ -1745,17 +2201,34 @@ export function FormPenawaranBaru({
                         )}
                         <span>•</span>
                         <span className="text-blue-700">
-                          Harga Satuan PDF:{" "}
+                          Harga Satuan PDF
+                          {ringkasan.pajakPersen > 0 ? " (Incl. PPN)" : ""}:{" "}
                           <strong className="font-mono">
-                            {formatRupiah(kalkulasi.hargaSatuanMelebur)}/
-                            {kalkulasi.satuan}
+                            {formatRupiah(
+                              (Number(itemWatch?.qty) || 0) > 0
+                                ? toMoney(
+                                    toMoney(
+                                      kalkulasi.hargaJualFinal *
+                                        ringkasan.ppnMultiplier
+                                    ) / (Number(itemWatch?.qty) || 1)
+                                  )
+                                : 0
+                            )}
+                            /{kalkulasi.satuan}
                           </strong>
                         </span>
                       </div>
                       <div className="text-right">
-                        <span className="text-slate-500">Total Baris: </span>
+                        <span className="text-slate-500">
+                          Total Baris
+                          {ringkasan.pajakPersen > 0 ? " (Incl. PPN)" : ""}:{" "}
+                        </span>
                         <span className="font-mono text-sm font-bold text-slate-900">
-                          {formatRupiah(kalkulasi.hargaJualFinal)}
+                          {formatRupiah(
+                            toMoney(
+                              kalkulasi.hargaJualFinal * ringkasan.ppnMultiplier
+                            )
+                          )}
                         </span>
                       </div>
                     </div>
@@ -1785,6 +2258,17 @@ export function FormPenawaranBaru({
                   <strong>DEAL</strong>, sistem otomatis meng-update{" "}
                   <code>hargaSupplier</code> ke Harga Nego ini dan mencatat harga
                   lamanya ke Riwayat Harga.
+                </p>
+              </>
+            ) : isLockedPricing ? (
+              <>
+                <div className="font-semibold text-slate-700">
+                  Harga Katalog Resmi, Multi-Kemasan &amp; CRN
+                </div>
+                <p className="mt-0.5 max-w-md">
+                  Harga dasar otomatis mengikuti Katalog Harga resmi yang
+                  ditetapkan manajemen. Biaya Kemasan dan CRN otomatis melebur
+                  ke dalam Harga Satuan pada dokumen PDF.
                 </p>
               </>
             ) : (
@@ -1833,31 +2317,64 @@ export function FormPenawaranBaru({
               </span>
             </div>
           )}
-          <div className="flex items-center justify-between text-xs text-slate-300">
-            <span>Pajak ({ringkasan.pajakPersen}%)</span>
-            <span className="font-mono font-semibold text-white">
-              {formatRupiah(ringkasan.nominalPajak)}
-            </span>
-          </div>
-          {sumberPerusahaan === "SUPPLIER" ? (
-            <div className="flex items-center justify-between text-xs text-emerald-300/90">
-              <span>Estimasi Penghematan Nego</span>
-              <span className="font-mono font-semibold">
-                {ringkasan.estimasiPenghematanSupplier >= 0
-                  ? `Hemat ${formatRupiah(ringkasan.estimasiPenghematanSupplier)}`
-                  : `-${formatRupiah(Math.abs(ringkasan.estimasiPenghematanSupplier))}`}
-              </span>
-            </div>
+          {isLockedPricing ? (
+            <>
+              <div className="flex items-center justify-between text-xs text-slate-300">
+                <span>Status PPN</span>
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                    ringkasan.pajakPersen > 0
+                      ? "bg-emerald-500/20 text-emerald-300"
+                      : "bg-slate-700 text-slate-300"
+                  )}
+                >
+                  {ringkasan.pajakPersen > 0
+                    ? "Include PPN"
+                    : "Tanpa PPN (Excl. PPN)"}
+                </span>
+              </div>
+              {ringkasan.pajakPersen > 0 && (
+                <div className="flex items-center justify-between text-xs text-slate-300">
+                  <span>PPN</span>
+                  <span className="font-mono font-semibold text-white">
+                    +{formatRupiah(ringkasan.nominalPajak)}
+                  </span>
+                </div>
+              )}
+            </>
           ) : (
-            <div className="flex items-center justify-between text-xs text-emerald-300/90">
-              <span>Estimasi Margin Bersih Kita</span>
-              <span className="font-mono font-semibold">
-                +{formatRupiah(ringkasan.estimasiLabaKotor)}
+            <div className="flex items-center justify-between text-xs text-slate-300">
+              <span>Pajak ({ringkasan.pajakPersen}%)</span>
+              <span className="font-mono font-semibold text-white">
+                {formatRupiah(ringkasan.nominalPajak)}
               </span>
             </div>
           )}
+          {!isLockedPricing &&
+            (sumberPerusahaan === "SUPPLIER" ? (
+              <div className="flex items-center justify-between text-xs text-emerald-300/90">
+                <span>Estimasi Penghematan Nego</span>
+                <span className="font-mono font-semibold">
+                  {ringkasan.estimasiPenghematanSupplier >= 0
+                    ? `Hemat ${formatRupiah(ringkasan.estimasiPenghematanSupplier)}`
+                    : `-${formatRupiah(Math.abs(ringkasan.estimasiPenghematanSupplier))}`}
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between text-xs text-emerald-300/90">
+                <span>Estimasi Margin Bersih Kita</span>
+                <span className="font-mono font-semibold">
+                  +{formatRupiah(ringkasan.estimasiLabaKotor)}
+                </span>
+              </div>
+            ))}
           <div className="flex items-center justify-between border-t border-slate-700 pt-2">
-            <span className="text-sm font-semibold">Grand Total</span>
+            <span className="text-sm font-semibold">
+              {ringkasan.pajakPersen > 0
+                ? "Grand Total (Incl. PPN)"
+                : "Grand Total (Excl. PPN)"}
+            </span>
             <span className="font-mono text-lg font-bold text-emerald-400">
               {formatRupiah(ringkasan.grandTotal)}
             </span>

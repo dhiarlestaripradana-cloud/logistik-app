@@ -3,8 +3,9 @@
 import { AuthError } from "next-auth";
 import { hash, verify } from "@node-rs/argon2";
 import { signIn, signOut } from "@/lib/auth";
-import { requireKantor } from "@/lib/auth-guard";
+import { verifyActiveSession } from "@/lib/auth-guard";
 import { prisma } from "@/lib/db";
+import { getDefaultAdminHome } from "@/lib/permissions";
 import {
   gantiPasswordSchema,
   loginSchema,
@@ -54,15 +55,16 @@ export async function loginAction(
 
     const user = await prisma.user.findUnique({
       where: { username },
-      select: { role: true },
+      select: {
+        role: true,
+        adminProfile: { select: { allowedMenus: true } },
+      },
     });
 
-    const redirectTo =
-      user?.role === "DRIVER"
-        ? "/tugas"
-        : user?.role === "OPERASIONAL"
-          ? "/operasional"
-          : "/dashboard";
+    const redirectTo = getDefaultAdminHome(
+      user?.role ?? "SUPER_ADMIN",
+      user?.adminProfile?.allowedMenus ?? []
+    );
 
     return { success: true, redirectTo };
   } catch (error) {
@@ -107,10 +109,14 @@ export type GantiPasswordResult =
 export async function gantiPasswordMandiriAction(
   rawData: GantiPasswordInput
 ): Promise<GantiPasswordResult> {
-  let session;
-  try {
-    session = await requireKantor();
-  } catch {
+  const session = await verifyActiveSession([
+    "SUPER_ADMIN",
+    "ADMIN",
+    "OPERASIONAL",
+    "SALES",
+    "DRIVER",
+  ]);
+  if (!session) {
     return { error: "Sesi tidak valid atau akses ditolak. Silakan login ulang." };
   }
 

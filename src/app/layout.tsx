@@ -4,10 +4,15 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Sistem Operasional Logistik & Armada",
   description: "Manajemen armada, surat jalan, dan buku kas operasional",
+  icons: {
+    icon: "/icon-192.png",
+    shortcut: "/icon-192.png",
+    apple: "/icon-192.png",
+  },
   // iOS "Add to Home Screen" — pelengkap manifest.ts
   appleWebApp: {
     capable: true,
-    title: "Portal Driver",
+    title: "DLP Logistik",
     statusBarStyle: "default",
   },
 };

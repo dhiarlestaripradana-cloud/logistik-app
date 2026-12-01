@@ -12,7 +12,7 @@ export async function saveKendaraan(
   formData: FormData
 ): Promise<ActionState> {
   try {
-    await requireAdmin();
+    await requireAdmin("kendaraan");
   } catch {
     return { error: "Akses ditolak." };
   }
@@ -81,7 +81,7 @@ export async function saveKendaraan(
 // Soft-delete: kendaraan tidak pernah dihapus (riwayat trip harus utuh) —
 // hanya dinonaktifkan agar tidak bisa dipilih di Surat Jalan.
 export async function toggleKendaraanAktif(id: string, _fd: FormData) {
-  await requireAdmin();
+  await requireAdmin("kendaraan");
   const k = await prisma.kendaraan.findUnique({ where: { id } });
   if (!k || k.status === "DALAM_PERJALANAN") return;
 

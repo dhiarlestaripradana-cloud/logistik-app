@@ -21,7 +21,7 @@ export function renderBukuKasHtml(d: BukuKasDTO): string {
         <td class="xs">${esc(r.penerima)}</td>
         <td>
           <div>${esc(r.keterangan)}</div>
-          <div class="xs muted">${esc(sumberLabel[r.sumber] ?? r.sumber)}</div>
+          <div class="xs muted">${esc(sumberLabel[r.sumber] ?? r.sumber)}${d.isGabungan ? ` · Cabang ${esc(r.cabangNama)}` : ""}</div>
         </td>
         <td class="num hijau">${r.tipe === "MASUK" ? formatRupiah(r.nominal) : "—"}</td>
         <td class="num merah">${r.tipe === "KELUAR" ? formatRupiah(r.nominal) : "—"}</td>
@@ -75,6 +75,7 @@ export function renderBukuKasHtml(d: BukuKasDTO): string {
     </div>
     <div class="doc-title">
       <h2>BUKU KAS UMUM</h2>
+      <div class="periode"><b>${esc(d.cabangLabel)}</b></div>
       <div class="periode">Periode: <b>${formatTanggalID(d.periodeDari)} — ${formatTanggalID(d.periodeSampai)}</b></div>
     </div>
   </div>

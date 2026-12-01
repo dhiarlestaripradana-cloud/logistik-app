@@ -1,5 +1,9 @@
-import { servePdfResponse } from "@/lib/pdf";
-import { getLaporanOperasional } from "@/modules/analitik/queries";
+import { resolveCabangScope } from "@/lib/auth-guard";
+import { buildFilterPdfFilename, servePdfResponse } from "@/lib/pdf";
+import {
+  getLaporanOperasional,
+  resolveLaporanFilterParts,
+} from "@/modules/analitik/queries";
 import { renderLaporanOperasionalHtml } from "@/modules/analitik/pdf/template-operasional";
 
 export const dynamic = "force-dynamic";
@@ -11,14 +15,31 @@ export async function GET(req: Request) {
   return servePdfResponse({
     filename: "laporan-operasional.pdf",
     landscape: true,
-    renderHtml: async () => {
-      const data = await getLaporanOperasional({
-        dari: sp.get("dari") ?? undefined,
-        sampai: sp.get("sampai") ?? undefined,
-        driverId: sp.get("driverId") ?? undefined,
-        kendaraanId: sp.get("kendaraanId") ?? undefined,
-      });
-      return renderLaporanOperasionalHtml(data);
+    permission: "laporan",
+    renderHtml: async (ctx) => {
+      const cabangId = resolveCabangScope(ctx, sp.get("cabangId"));
+      const dari = sp.get("dari") ?? undefined;
+      const sampai = sp.get("sampai") ?? undefined;
+      const driverId = sp.get("driverId") ?? undefined;
+      const kendaraanId = sp.get("kendaraanId") ?? undefined;
+
+      const [data, meta] = await Promise.all([
+        getLaporanOperasional({ dari, sampai, driverId, kendaraanId, cabangId }),
+        resolveLaporanFilterParts({
+          dari,
+          sampai,
+          cabangId,
+          driverId,
+          kendaraanId,
+        }),
+      ]);
+      return {
+        html: renderLaporanOperasionalHtml(data),
+        filename: buildFilterPdfFilename("Laporan-Operasional", meta.parts, {
+          dari: meta.dari,
+          sampai: meta.sampai,
+        }),
+      };
     },
   });
 }

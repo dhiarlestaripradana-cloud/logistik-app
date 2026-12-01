@@ -16,11 +16,13 @@ export type FilterAnalitik = {
   sampai?: string;  // YYYY-MM-DD
   kendaraanId?: string;
   driverId?: string;
+  cabangId?: string | null;
 };
 
 export type RekapTripRow = {
   id: string;
   nomorSj: string;
+  cabangNama: string;
   tanggal: string;
   kendaraan: string;
   driver: string;
@@ -92,25 +94,88 @@ function resolveRentangPeriode(f: { dari?: string; sampai?: string }) {
   };
 }
 
-export async function getAnalitik(f: FilterAnalitik): Promise<AnalitikDTO> {
-  const { dariDate, sampaiDate, periodeLabel } = resolveRentangPeriode(f);
-
-  const trips = await prisma.perjalanan.findMany({
-    where: {
-      status: "SELESAI",
-      tanggalBerangkat: { gte: dariDate, lt: sampaiDate },
-      ...(f.kendaraanId ? { kendaraanId: f.kendaraanId } : {}),
-      ...(f.driverId ? { driverId: f.driverId } : {}),
-    },
-    include: {
-      kendaraan: {
-        select: { nomorPolisi: true, standarKmPerLiter: true },
-      },
-      driver: { select: { nama: true } },
-      laporan: { include: { biaya: { select: { kategori: true, nominal: true, liter: true } } } },
-    },
-    orderBy: { tanggalBerangkat: "asc" },
+async function resolveCabangSuffix(cabangId?: string | null): Promise<string> {
+  if (!cabangId) return "Semua Cabang";
+  const c = await prisma.cabang.findUnique({
+    where: { id: cabangId },
+    select: { nama: true },
   });
+  return c ? `Cabang ${c.nama}` : "Cabang";
+}
+
+export async function resolveLaporanFilterParts(f: {
+  dari?: string;
+  sampai?: string;
+  cabangId?: string | null;
+  driverId?: string;
+  kendaraanId?: string;
+}): Promise<{
+  parts: string[];
+  dari: string;
+  sampai: string;
+}> {
+  const def = periodeDefault();
+  const dari = (f.dari || def.dari).trim();
+  const sampai = (f.sampai || def.sampai).trim();
+  const cleanDriverId =
+    f.driverId && f.driverId !== "all" ? f.driverId.trim() : "";
+  const cleanKendaraanId =
+    f.kendaraanId && f.kendaraanId !== "all" ? f.kendaraanId.trim() : "";
+
+  const [cabang, driver, kendaraan] = await Promise.all([
+    f.cabangId
+      ? prisma.cabang.findUnique({
+          where: { id: f.cabangId },
+          select: { nama: true },
+        })
+      : Promise.resolve(null),
+    cleanDriverId
+      ? prisma.user.findUnique({
+          where: { id: cleanDriverId },
+          select: { nama: true },
+        })
+      : Promise.resolve(null),
+    cleanKendaraanId
+      ? prisma.kendaraan.findUnique({
+          where: { id: cleanKendaraanId },
+          select: { nomorPolisi: true },
+        })
+      : Promise.resolve(null),
+  ]);
+
+  const parts: string[] = [];
+  if (cabang?.nama) parts.push(`Cabang-${cabang.nama}`);
+  if (driver?.nama) parts.push(driver.nama);
+  if (kendaraan?.nomorPolisi) parts.push(kendaraan.nomorPolisi);
+  if (parts.length === 0) parts.push("Semua");
+
+  return { parts, dari, sampai };
+}
+
+export async function getAnalitik(f: FilterAnalitik): Promise<AnalitikDTO> {
+  const { dariDate, sampaiDate, periodeLabel: basePeriode } = resolveRentangPeriode(f);
+  const [cabangSuffix, trips] = await Promise.all([
+    resolveCabangSuffix(f.cabangId),
+    prisma.perjalanan.findMany({
+      where: {
+        status: "SELESAI",
+        tanggalBerangkat: { gte: dariDate, lt: sampaiDate },
+        ...(f.kendaraanId ? { kendaraanId: f.kendaraanId } : {}),
+        ...(f.driverId ? { driverId: f.driverId } : {}),
+        ...(f.cabangId ? { cabangId: f.cabangId } : {}),
+      },
+      include: {
+        cabang: { select: { nama: true } },
+        kendaraan: {
+          select: { nomorPolisi: true, standarKmPerLiter: true },
+        },
+        driver: { select: { nama: true } },
+        laporan: { include: { biaya: { select: { kategori: true, nominal: true, liter: true } } } },
+      },
+      orderBy: { tanggalBerangkat: "asc" },
+    }),
+  ]);
+  const periodeLabel = `${basePeriode} · ${cabangSuffix}`;
 
   const rows: RekapTripRow[] = trips.map((t) => {
     const biaya = t.laporan?.biaya ?? [];
@@ -128,6 +193,7 @@ export async function getAnalitik(f: FilterAnalitik): Promise<AnalitikDTO> {
     return {
       id: t.id,
       nomorSj: t.nomorSj,
+      cabangNama: t.cabang?.nama ?? "Bekasi",
       tanggal: formatTanggalID(t.tanggalBerangkat),
       kendaraan: t.kendaraan.nomorPolisi,
       driver: t.driver.nama,
@@ -169,7 +235,7 @@ export async function getAnalitik(f: FilterAnalitik): Promise<AnalitikDTO> {
 }
 
 export async function getOpsiFilter() {
-  const [kendaraan, drivers] = await Promise.all([
+  const [kendaraan, drivers, cabangs] = await Promise.all([
     prisma.kendaraan.findMany({
       select: { id: true, nomorPolisi: true },
       orderBy: { nomorPolisi: "asc" },
@@ -179,25 +245,29 @@ export async function getOpsiFilter() {
       select: { id: true, nama: true },
       orderBy: { nama: "asc" },
     }),
+    prisma.cabang.findMany({
+      select: { id: true, kode: true, nama: true },
+      orderBy: { createdAt: "asc" },
+    }),
   ]);
-  return { kendaraan, drivers };
+  return { kendaraan, drivers, cabangs };
 }
 
 export function buatCsv(d: AnalitikDTO): string {
   const esc = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
   const baris = [
-    ["No. SJ", "Tanggal", "Armada", "Driver", "KM Tempuh", "Liter BBM",
+    ["No. SJ", "Cabang", "Tanggal", "Armada", "Driver", "KM Tempuh", "Liter BBM",
     "KM/L Aktual", "KM/L Standar", "Anomali BBM", "Biaya BBM", "Biaya Non-BBM",
     "Total Realisasi", "Selisih (setor+/reimburse-)"].map(esc).join(";"),
     ...d.rows.map((r) =>
-      [r.nomorSj, r.tanggal, r.kendaraan, r.driver, r.kmTempuh, r.liter,
+      [r.nomorSj, r.cabangNama, r.tanggal, r.kendaraan, r.driver, r.kmTempuh, r.liter,
       r.rasio !== null ? r.rasio.toFixed(2) : "-",
       r.standar > 0 ? r.standar.toFixed(2) : "-",
       r.anomali ? "YA" : "TIDAK",
       r.biayaBbm, r.biayaNonBbm, r.totalRealisasi, r.selisih].map(esc).join(";")
     ),
     "",
-    [esc("TOTAL"), "", "", "", d.kpi.totalKm, d.kpi.totalLiter,
+    [esc("TOTAL"), "", "", "", "", d.kpi.totalKm, d.kpi.totalLiter,
     d.kpi.rasioAktual !== null ? d.kpi.rasioAktual.toFixed(2) : "-", "", "",
     d.kpi.totalBbm, d.kpi.totalNonBbm, d.kpi.totalRealisasi, ""].join(";"),
   ];
@@ -245,19 +315,25 @@ export async function getLaporanDriver(f: {
   sampai?: string;
   driverId: string;
   kendaraanId?: string;
+  cabangId?: string | null;
 }): Promise<LaporanDriverDTO | null> {
-  const { dariDate, sampaiDate, periodeLabel } = resolveRentangPeriode(f);
+  const { dariDate, sampaiDate, periodeLabel: basePeriode } = resolveRentangPeriode(f);
 
-  const driver = await prisma.user.findFirst({
-    where: { id: f.driverId, role: "DRIVER" },
-    select: { nama: true, username: true, telepon: true },
-  });
+  const [driver, cabangSuffix] = await Promise.all([
+    prisma.user.findFirst({
+      where: { id: f.driverId, role: "DRIVER" },
+      select: { nama: true, username: true, telepon: true },
+    }),
+    resolveCabangSuffix(f.cabangId),
+  ]);
   if (!driver) return null;
+  const periodeLabel = `${basePeriode} · ${cabangSuffix}`;
 
   const trips = await prisma.perjalanan.findMany({
     where: {
       driverId: f.driverId,
       ...(f.kendaraanId ? { kendaraanId: f.kendaraanId } : {}),
+      ...(f.cabangId ? { cabangId: f.cabangId } : {}),
       status: "SELESAI",
       tanggalBerangkat: { gte: dariDate, lt: sampaiDate },
     },
@@ -420,47 +496,53 @@ export async function getLaporanOperasional(f: {
   sampai?: string;
   driverId?: string;
   kendaraanId?: string;
+  cabangId?: string | null;
 }): Promise<LaporanOperasionalDTO> {
-  const { dariDate, sampaiDate, startDate, endDate, periodeLabel } =
+  const { dariDate, sampaiDate, startDate, endDate, periodeLabel: basePeriode } =
     resolveRentangPeriode(f);
   const perDriver = f.driverId && f.driverId !== "all" ? f.driverId : null;
   const perKendaraan =
     f.kendaraanId && f.kendaraanId !== "all" ? f.kendaraanId : null;
 
-  const trips = await prisma.perjalanan.findMany({
-    where: {
-      status: "SELESAI",
-      tanggalBerangkat: { gte: dariDate, lt: sampaiDate },
-      ...(perDriver ? { driverId: perDriver } : {}),
-      ...(perKendaraan ? { kendaraanId: perKendaraan } : {}),
-    },
-    include: {
-      driver: { select: { id: true, nama: true } },
-      kendaraan: { select: { nomorPolisi: true, merk: true, tipe: true } },
-      tujuan: {
-        select: {
-          id: true,
-          uangSatpam: true,
-          uangGudang: true,
-          statusDrop: true,
-          customer: { select: { nama: true, wilayah: true } },
-        },
+  const [cabangSuffix, trips] = await Promise.all([
+    resolveCabangSuffix(f.cabangId),
+    prisma.perjalanan.findMany({
+      where: {
+        status: "SELESAI",
+        tanggalBerangkat: { gte: dariDate, lt: sampaiDate },
+        ...(perDriver ? { driverId: perDriver } : {}),
+        ...(perKendaraan ? { kendaraanId: perKendaraan } : {}),
+        ...(f.cabangId ? { cabangId: f.cabangId } : {}),
       },
-      laporan: {
-        include: {
-          biaya: {
-            select: {
-              kategori: true,
-              nominal: true,
-              keterangan: true,
-              tujuanPerjalananId: true,
+      include: {
+        driver: { select: { id: true, nama: true } },
+        kendaraan: { select: { nomorPolisi: true, merk: true, tipe: true } },
+        tujuan: {
+          select: {
+            id: true,
+            uangSatpam: true,
+            uangGudang: true,
+            statusDrop: true,
+            customer: { select: { nama: true, wilayah: true } },
+          },
+        },
+        laporan: {
+          include: {
+            biaya: {
+              select: {
+                kategori: true,
+                nominal: true,
+                keterangan: true,
+                tujuanPerjalananId: true,
+              },
             },
           },
         },
       },
-    },
-    orderBy: [{ driverId: "asc" }, { tanggalBerangkat: "asc" }],
-  });
+      orderBy: [{ driverId: "asc" }, { tanggalBerangkat: "asc" }],
+    }),
+  ]);
+  const periodeLabel = `${basePeriode} · ${cabangSuffix}`;
 
   const peta1 = new Map<string, OpsBarisCustomer>();
   const peta2 = new Map<string, OpsBarisBbm>();
@@ -580,6 +662,7 @@ export async function getLaporanOperasional(f: {
               gte: startDate,
               lte: endDate,
             },
+            ...(f.cabangId ? { cabangId: f.cabangId } : {}),
           },
           include: { customer: { select: { nama: true } } },
           orderBy: { tanggal: "desc" },
@@ -682,40 +765,46 @@ export async function getLaporanAuditParkir(f: {
   sampai?: string;
   kendaraanId?: string;
   driverId?: string;
+  cabangId?: string | null;
 }): Promise<LaporanAuditParkirDTO> {
-  const { dariDate, sampaiDate, periodeLabel } = resolveRentangPeriode(f);
+  const { dariDate, sampaiDate, periodeLabel: basePeriode } = resolveRentangPeriode(f);
 
-  const tujuans = await prisma.tujuanPerjalanan.findMany({
-    where: {
-      statusDrop: "TERKIRIM",
-      perjalanan: {
-        status: "SELESAI",
-        tanggalBerangkat: { gte: dariDate, lt: sampaiDate },
-        ...(f.kendaraanId ? { kendaraanId: f.kendaraanId } : {}),
-        ...(f.driverId ? { driverId: f.driverId } : {}),
+  const [cabangSuffix, tujuans] = await Promise.all([
+    resolveCabangSuffix(f.cabangId),
+    prisma.tujuanPerjalanan.findMany({
+      where: {
+        statusDrop: "TERKIRIM",
+        perjalanan: {
+          status: "SELESAI",
+          tanggalBerangkat: { gte: dariDate, lt: sampaiDate },
+          ...(f.kendaraanId ? { kendaraanId: f.kendaraanId } : {}),
+          ...(f.driverId ? { driverId: f.driverId } : {}),
+          ...(f.cabangId ? { cabangId: f.cabangId } : {}),
+        },
       },
-    },
-    include: {
-      customer: { select: { id: true, nama: true, wilayah: true } },
-      perjalanan: {
-        include: {
-          driver: { select: { nama: true } },
-          laporan: {
-            include: {
-              biaya: {
-                where: { kategori: "PARKIR" },
-                select: { tujuanPerjalananId: true, nominal: true },
+      include: {
+        customer: { select: { id: true, nama: true, wilayah: true } },
+        perjalanan: {
+          include: {
+            driver: { select: { nama: true } },
+            laporan: {
+              include: {
+                biaya: {
+                  where: { kategori: "PARKIR" },
+                  select: { tujuanPerjalananId: true, nominal: true },
+                },
               },
             },
           },
         },
       },
-    },
-    orderBy: [
-      { customer: { nama: "asc" } },
-      { perjalanan: { tanggalBerangkat: "asc" } },
-    ],
-  });
+      orderBy: [
+        { customer: { nama: "asc" } },
+        { perjalanan: { tanggalBerangkat: "asc" } },
+      ],
+    }),
+  ]);
+  const periodeLabel = `${basePeriode} · ${cabangSuffix}`;
 
   const mapGrup = new Map<string, GrupCustomerParkir>();
 

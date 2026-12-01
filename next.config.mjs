@@ -11,6 +11,7 @@ const withSerwist = withSerwistInit({
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: "standalone", // wajib untuk image Docker ramping
+  poweredByHeader: false,
   serverExternalPackages: ["@node-rs/argon2", "@prisma/client", "puppeteer"],
   experimental: {
     serverActions: {
@@ -29,7 +30,7 @@ const nextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           {
             key: "Permissions-Policy",
-            value: "camera=(self), microphone=(), geolocation=()",
+            value: "camera=(self), microphone=(), geolocation=(self)",
           },
         ],
       },

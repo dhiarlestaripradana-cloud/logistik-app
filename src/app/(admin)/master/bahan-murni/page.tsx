@@ -1,4 +1,5 @@
-import { requireAdmin } from "@/lib/auth-guard";
+import { requirePagePermission } from "@/lib/auth-guard";
+import { ModuleTabs, TABS_BAHAN_MIXING } from "@/components/module-tabs";
 import {
   getBahanMurniMasterList,
   getSupplierOptions,
@@ -8,7 +9,7 @@ import { BahanMurniManager } from "@/modules/penawaran/components/bahan-murni-ma
 export const dynamic = "force-dynamic";
 
 export default async function MasterBahanMurniPage() {
-  await requireAdmin();
+  const ctx = await requirePagePermission("bahan_murni");
   const [rows, suppliers] = await Promise.all([
     getBahanMurniMasterList(),
     getSupplierOptions(),
@@ -16,6 +17,11 @@ export default async function MasterBahanMurniPage() {
 
   return (
     <div className="space-y-5">
+      <ModuleTabs
+        ctx={ctx}
+        activeHref="/master/bahan-murni"
+        tabs={TABS_BAHAN_MIXING}
+      />
       <div>
         <h1 className="text-xl font-bold text-slate-900">
           Katalog Bahan Murni &amp; Riwayat Harga (Price Ledger)

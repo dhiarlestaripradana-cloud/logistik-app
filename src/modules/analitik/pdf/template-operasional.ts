@@ -129,6 +129,8 @@ export function renderLaporanOperasionalHtml(d: LaporanOperasionalDTO): string {
          line-height: 1.35; margin-top: 3px; text-align: left;
          white-space: normal; word-break: break-word; }
 
+  table.grid thead { display: table-header-group; }
+  table.grid tfoot { display: table-row-group; }
   table.grid thead th { background: #059669; color: #fff; font-size: 9px;
                         letter-spacing: 0.3px; text-align: center; }
   table.grid tbody tr:nth-child(even) td { background: #f0fdf4; }

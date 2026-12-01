@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
+import { assertCabangAccess, requirePagePermission } from "@/lib/auth-guard";
 import { getDetailVerifikasi } from "@/modules/verifikasi/queries";
 import { VerifikasiReview } from "@/modules/verifikasi/components/verifikasi-review";
 import { Badge } from "@/components/ui/badge";
@@ -12,9 +13,15 @@ export default async function DetailVerifikasiPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const ctx = await requirePagePermission("verifikasi");
   const { id } = await params;
   const d = await getDetailVerifikasi(id);
   if (!d) notFound();
+  try {
+    assertCabangAccess(ctx, d.cabangId);
+  } catch {
+    notFound();
+  }
 
   return (
     <div className="max-w-5xl space-y-4">
@@ -31,11 +38,12 @@ export default async function DetailVerifikasiPage({
             Audit Laporan — <span className="font-mono">{d.nomorSj}</span>
           </h1>
           <p className="text-sm text-slate-500">
-            {d.driver} · {d.kendaraan} · berangkat {d.tanggalBerangkat}
+            Cabang {d.cabangNama} · {d.driver} · {d.kendaraan} · berangkat {d.tanggalBerangkat}
             {d.berangkatAktual && ` (mulai ${d.berangkatAktual})`}
           </p>
         </div>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <Badge level="BIRU">{d.cabangNama}</Badge>
           <Badge level="KUNING">Menunggu Verifikasi</Badge>
         </div>
       </div>

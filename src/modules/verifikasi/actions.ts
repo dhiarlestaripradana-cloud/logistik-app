@@ -5,7 +5,11 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { pesanErrorPrisma } from "@/lib/prisma-error";
-import { requireAdmin } from "@/lib/auth-guard";
+import {
+  assertCabangAccess,
+  getDefaultCabangId,
+  requirePermission,
+} from "@/lib/auth-guard";
 import type { ActionState } from "@/lib/action-state";
 import { statusArmadaBerdasarkanServis } from "@/lib/utils/armada";
 import { formatRupiah, todayDateWIB } from "@/lib/utils/date";
@@ -21,8 +25,9 @@ export async function mintaRevisi(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
+  let ctx;
   try {
-    await requireAdmin();
+    ctx = await requirePermission("verifikasi");
   } catch {
     return { error: "Akses ditolak." };
   }
@@ -47,6 +52,11 @@ export async function mintaRevisi(
       });
       if (!trip?.laporan)
         throw new VerifError("Laporan tidak ditemukan / sudah diproses.");
+      try {
+        assertCabangAccess(ctx, trip.cabangId);
+      } catch (err) {
+        throw new VerifError((err as Error).message);
+      }
 
       // Cegah bentrok 2 trip BERJALAN pada driver yang sama (setelah auto-release saat submitLaporan)
       const tripAktifLainDriver = await tx.perjalanan.findFirst({
@@ -104,14 +114,15 @@ export async function setujuiSettlement(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  let session;
+  let ctx;
   try {
-    session = await requireAdmin();
+    ctx = await requirePermission("verifikasi");
   } catch {
     return { error: "Akses ditolak." };
   }
 
   const tripId = String(formData.get("tripId") ?? "");
+  const fallbackCabangId = await getDefaultCabangId();
 
   try {
     await prisma.$transaction(
@@ -119,6 +130,7 @@ export async function setujuiSettlement(
         const trip = await tx.perjalanan.findFirst({
           where: { id: tripId, status: "MENUNGGU_VERIFIKASI" },
           include: {
+            cabang: { select: { nama: true } },
             laporan: { include: { biaya: true } },
             tujuan: true,
             kendaraan: true,
@@ -129,6 +141,14 @@ export async function setujuiSettlement(
         if (!trip?.laporan || trip.laporan.status !== "SUBMITTED" || trip.kmAkhir === null) {
           throw new VerifError("Trip tidak valid untuk settlement / sudah diproses.");
         }
+        try {
+          assertCabangAccess(ctx, trip.cabangId);
+        } catch (err) {
+          throw new VerifError((err as Error).message);
+        }
+
+        const tripCabangId = trip.cabangId ?? fallbackCabangId;
+        const cabangLabel = trip.cabang?.nama ?? "Bekasi";
 
         // 1. Otomatis ubah tujuan yang masih menggantung (MENUNGGU) menjadi GAGAL (Batal Kirim)
         const adaTujuanMenggantung = trip.tujuan.some((t) => t.statusDrop === "MENUNGGU");
@@ -151,13 +171,13 @@ export async function setujuiSettlement(
           trip.laporan.biaya
         );
 
-        // 3. Pastikan saldo kas mencukupi agar Buku Kas tidak pernah minus di baris mana pun
-        const saldoAwal = await ambilSaldoTerakhirTx(tx);
+        // 3. Pastikan saldo kas CABANG TERKAIT mencukupi agar Buku Kas cabang tidak pernah minus
+        const saldoAwal = await ambilSaldoTerakhirTx(tx, tripCabangId);
         const kebutuhanMaks = Math.max(rekon.totalTunaiDibawa, rekon.totalRealisasi);
         if (saldoAwal < kebutuhanMaks) {
           throw new VerifError(
-            `Saldo Buku Kas tidak mencukupi untuk settlement (${formatRupiah(saldoAwal)}). ` +
-              `Dibutuhkan minimal ${formatRupiah(kebutuhanMaks)}. Catat pemasukan modal di Buku Kas terlebih dahulu.`
+            `Saldo Buku Kas Cabang ${cabangLabel} tidak mencukupi untuk settlement (${formatRupiah(saldoAwal)}). ` +
+              `Dibutuhkan minimal ${formatRupiah(kebutuhanMaks)}. Catat pemasukan modal di Buku Kas ${cabangLabel} terlebih dahulu.`
           );
         }
 
@@ -166,6 +186,7 @@ export async function setujuiSettlement(
         // 4. Catat e1 (Kasbon Keluar) HANYA JIKA ada uang tunai yang dibawa (> 0)
         if (rekon.totalTunaiDibawa > 0) {
           await catatMutasiKasTx(tx, {
+            cabangId: tripCabangId,
             tanggal: tglHariIni,
             tipe: "KELUAR",
             kategori: "SETTLEMENT_TRIP",
@@ -174,13 +195,14 @@ export async function setujuiSettlement(
             pemberi: "Kas Perusahaan",
             penerima: trip.driver.nama,
             perjalananId: trip.id,
-            dibuatOleh: session.user.id,
+            dibuatOleh: ctx.userId,
           });
         }
 
         // 5. Catat e2 (Selisih: Pengembalian Sisa Kasbon atau Reimburse Kekurangan)
         if (rekon.selisih > 0) {
           await catatMutasiKasTx(tx, {
+            cabangId: tripCabangId,
             tanggal: tglHariIni,
             tipe: "MASUK",
             kategori: "SETTLEMENT_TRIP",
@@ -189,11 +211,12 @@ export async function setujuiSettlement(
             pemberi: trip.driver.nama,
             penerima: "Kas Perusahaan",
             perjalananId: trip.id,
-            dibuatOleh: session.user.id,
+            dibuatOleh: ctx.userId,
           });
         } else if (rekon.selisih < 0) {
           const nominalReimburse = Math.abs(rekon.selisih);
           await catatMutasiKasTx(tx, {
+            cabangId: tripCabangId,
             tanggal: tglHariIni,
             tipe: "KELUAR",
             kategori: "SETTLEMENT_TRIP",
@@ -202,7 +225,7 @@ export async function setujuiSettlement(
             pemberi: "Kas Perusahaan",
             penerima: trip.driver.nama,
             perjalananId: trip.id,
-            dibuatOleh: session.user.id,
+            dibuatOleh: ctx.userId,
           });
         }
 
@@ -218,7 +241,7 @@ export async function setujuiSettlement(
             status: "SELESAI",
             totalRealisasi: rekon.totalRealisasi,
             selisih: rekon.selisih,
-            verifiedBy: session.user.id,
+            verifiedBy: ctx.userId,
             verifiedAt: new Date(),
           },
         });

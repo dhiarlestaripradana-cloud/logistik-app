@@ -17,22 +17,39 @@ import { tandaiKembali } from "../actions";
 import { KATEGORI_LABEL } from "../schema";
 import type { CustomerOpsiEksternal, SjEksternalRow } from "../queries";
 import { SjEksternalForm } from "./sj-eksternal-form";
+import type { CabangOption } from "@/modules/cabang/queries";
 
 export function SjEksternalClient({
   data,
   customers,
+  showCabangFilter = false,
+  cabangs,
+  lockedCabangNama,
 }: {
   data: SjEksternalRow[];
   customers: CustomerOpsiEksternal[];
+  showCabangFilter?: boolean;
+  cabangs?: CabangOption[];
+  lockedCabangNama?: string | null;
 }) {
   const [formOpen, setFormOpen] = useState(false);
+  const [fCabang, setFCabang] = useState("");
   const [fStatus, setFStatus] = useState("");
   const [fKategori, setFKategori] = useState("");
   const [pending, startTransition] = useTransition();
   const router = useRouter();
 
+  const cabangOpts = [
+    ...new Map(
+      data
+        .filter((d) => d.cabangId)
+        .map((d) => [d.cabangId!, d.cabangNama])
+    ).entries(),
+  ];
+
   const filtered = data.filter(
     (d) =>
+      (!fCabang || d.cabangId === fCabang) &&
       (!fStatus || d.status === fStatus) &&
       (!fKategori || d.kategoriPengirim === fKategori)
   );
@@ -51,12 +68,17 @@ export function SjEksternalClient({
   const columns: ColumnDef<SjEksternalRow, unknown>[] = [
     {
       id: "nomorSj",
-      accessorFn: (r) => `${r.nomorSj} ${r.tanggal} ${r.tanggalISO}`,
+      accessorFn: (r) => `${r.nomorSj} ${r.cabangNama} ${r.tanggal} ${r.tanggalISO}`,
       header: "No. SJ Eksternal",
       cell: ({ row }) => (
         <div>
-          <div className="font-mono text-xs font-semibold text-slate-900">
-            {row.original.nomorSj}
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-xs font-semibold text-slate-900">
+              {row.original.nomorSj}
+            </span>
+            {showCabangFilter && (
+              <Badge level="BIRU">{row.original.cabangNama}</Badge>
+            )}
           </div>
           <div className="text-xs text-slate-500">{row.original.tanggal}</div>
         </div>
@@ -142,6 +164,22 @@ export function SjEksternalClient({
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap gap-2">
+          {showCabangFilter && cabangOpts.length > 0 && (
+            <div className="w-40">
+              <Select
+                value={fCabang}
+                onChange={(e) => setFCabang(e.target.value)}
+                aria-label="Filter cabang"
+              >
+                <option value="">Semua Cabang</option>
+                {cabangOpts.map(([id, nama]) => (
+                  <option key={id} value={id}>
+                    {nama}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
           <div className="w-40">
             <Select value={fStatus} onChange={(e) => setFStatus(e.target.value)} aria-label="Filter status">
               <option value="">Semua Status</option>
@@ -181,6 +219,7 @@ export function SjEksternalClient({
           const statusLabel = d.status === "DIKEMBALIKAN" ? "Dikembalikan" : "Dibawa";
           const haystack = [
             d.nomorSj,
+            d.cabangNama,
             d.namaPengirim,
             d.kategoriPengirim,
             kategoriLabel,
@@ -201,6 +240,8 @@ export function SjEksternalClient({
         open={formOpen}
         onClose={() => setFormOpen(false)}
         customers={customers}
+        cabangs={cabangs}
+        lockedCabangNama={lockedCabangNama}
       />
     </div>
   );

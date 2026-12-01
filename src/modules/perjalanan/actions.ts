@@ -5,7 +5,11 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { pesanErrorPrisma } from "@/lib/prisma-error";
-import { requireAdmin } from "@/lib/auth-guard";
+import {
+  assertCabangAccess,
+  requirePermission,
+  resolveWriteCabangId,
+} from "@/lib/auth-guard";
 import type { ActionState } from "@/lib/action-state";
 import { generateNomor } from "@/lib/utils/nomor";
 import { statusArmadaBerdasarkanServis } from "@/lib/utils/armada";
@@ -83,9 +87,9 @@ async function simpanSuratJalan(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  let session;
+  let ctx;
   try {
-    session = await requireAdmin();
+    ctx = await requirePermission("perjalanan");
   } catch {
     return { error: "Akses ditolak." };
   }
@@ -93,6 +97,7 @@ async function simpanSuratJalan(
   const parsed = suratJalanSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.errors[0].message };
   const d = parsed.data;
+  const targetCabangId = await resolveWriteCabangId(ctx, d.cabangId);
 
   try {
     await prisma.$transaction(
@@ -149,6 +154,11 @@ async function simpanSuratJalan(
           // ---- EDIT: KUNCI DIBUKA, DRAFT & DITUGASKAN BOLEH DIUBAH ----
           const lama = await tx.perjalanan.findUnique({ where: { id: d.id } });
           if (!lama) throw new TripError("Surat Jalan tidak ditemukan.");
+          try {
+            assertCabangAccess(ctx, lama.cabangId);
+          } catch (err) {
+            throw new TripError((err as Error).message);
+          }
           
           if (lama.status !== "DRAFT" && lama.status !== "DITUGASKAN")
             throw new TripError("Hanya Surat Jalan yang belum jalan (DRAFT / DITUGASKAN) yang dapat diedit.");
@@ -160,6 +170,8 @@ async function simpanSuratJalan(
             where: { id: d.id },
             data: {
               ...dataUmum,
+              // User global (Super Admin) boleh mengubah cabang SJ saat edit jika memilih cabang baru
+              ...(ctx.cabangId === null && d.cabangId ? { cabangId: targetCabangId } : {}),
               tujuan: { deleteMany: {}, create: tujuanRows },
             },
           });
@@ -170,7 +182,8 @@ async function simpanSuratJalan(
             data: {
               ...dataUmum,
               nomorSj,
-              dibuatOleh: session.user.id,
+              cabangId: targetCabangId,
+              dibuatOleh: ctx.userId,
               tujuan: { create: tujuanRows },
             },
           });
@@ -245,8 +258,9 @@ export async function terbitkanSuratJalanBaru(
 //  admin harus lewat Edit Draft agar mencentang override secara sadar.
 // =====================================================================
 export async function terbitkanSuratJalan(id: string): Promise<ActionState> {
+  let ctx;
   try {
-    await requireAdmin();
+    ctx = await requirePermission("perjalanan");
   } catch {
     return { error: "Akses ditolak." };
   }
@@ -256,6 +270,11 @@ export async function terbitkanSuratJalan(id: string): Promise<ActionState> {
       async (tx) => {
         const trip = await tx.perjalanan.findUnique({ where: { id } });
         if (!trip) throw new TripError("Surat Jalan tidak ditemukan.");
+        try {
+          assertCabangAccess(ctx, trip.cabangId);
+        } catch (err) {
+          throw new TripError((err as Error).message);
+        }
         if (trip.status !== "DRAFT")
           throw new TripError("Hanya DRAFT yang dapat diterbitkan.");
 
@@ -300,8 +319,9 @@ export async function terbitkanSuratJalan(id: string): Promise<ActionState> {
 //  Armada dilepas — statusnya dihitung ulang (TERSEDIA / PERLU_SERVIS).
 // =====================================================================
 export async function batalkanSuratJalan(id: string): Promise<ActionState> {
+  let ctx;
   try {
-    await requireAdmin();
+    ctx = await requirePermission("perjalanan");
   } catch {
     return { error: "Akses ditolak." };
   }
@@ -314,6 +334,11 @@ export async function batalkanSuratJalan(id: string): Promise<ActionState> {
           include: { kendaraan: true },
         });
         if (!trip) throw new TripError("Surat Jalan tidak ditemukan.");
+        try {
+          assertCabangAccess(ctx, trip.cabangId);
+        } catch (err) {
+          throw new TripError((err as Error).message);
+        }
         if (trip.status !== "DRAFT" && trip.status !== "DITUGASKAN")
           throw new TripError(
             "Trip yang sudah BERJALAN tidak dapat dibatalkan — selesaikan lewat laporan driver lalu settle apa adanya (kebijakan Blueprint 3)."

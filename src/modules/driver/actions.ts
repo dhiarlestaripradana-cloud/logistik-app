@@ -18,7 +18,7 @@ export type DriverActionResult = {
 
 export async function saveDriver(input: unknown): Promise<DriverActionResult> {
   try {
-    await requireAdmin();
+    await requireAdmin("driver");
   } catch {
     return { error: "Akses ditolak." };
   }
@@ -85,6 +85,7 @@ export async function saveDriver(input: unknown): Promise<DriverActionResult> {
   }
 
   revalidatePath("/driver");
+  revalidatePath("/akun");
   revalidatePath("/dashboard");
   return { success: true };
 }
@@ -92,7 +93,7 @@ export async function saveDriver(input: unknown): Promise<DriverActionResult> {
 // SOFT-DELETE: akun dinonaktifkan, BUKAN dihapus — riwayat & audit utuh.
 // Cegah penonaktifan bila driver sedang memegang perjalanan aktif.
 export async function toggleDriverAktif(id: string, _fd: FormData) {
-  await requireAdmin();
+  await requireAdmin("driver");
   const u = await prisma.user.findUnique({ where: { id } });
   if (!u || u.role !== "DRIVER") return;
 
@@ -105,5 +106,6 @@ export async function toggleDriverAktif(id: string, _fd: FormData) {
 
   await prisma.user.update({ where: { id }, data: { isActive: !u.isActive } });
   revalidatePath("/driver");
+  revalidatePath("/akun");
   revalidatePath("/dashboard");
 }

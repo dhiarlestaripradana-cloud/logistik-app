@@ -1,9 +1,11 @@
+import { requirePagePermission } from "@/lib/auth-guard";
 import { getDriverList } from "@/modules/driver/queries";
 import { DriverTable } from "@/modules/driver/components/driver-table";
 
 export const dynamic = "force-dynamic";
 
 export default async function DriverPage() {
+  await requirePagePermission("driver");
   const data = await getDriverList();
 
   return (

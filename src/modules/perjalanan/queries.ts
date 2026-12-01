@@ -48,6 +48,8 @@ export function parseSearchDateRange(
 export type PerjalananListDTO = {
   id: string;
   nomorSj: string;
+  cabangId: string | null;
+  cabangNama: string;
   tanggalBerangkat: string;
   tanggalBerangkatISO: string;
   kendaraan: string;
@@ -62,12 +64,13 @@ export type PerjalananListDTO = {
 };
 
 export async function getPerjalananList(
-  search?: string
+  search?: string,
+  cabangId?: string | null
 ): Promise<PerjalananListDTO[]> {
   const q = search?.trim() ?? "";
   const dateRange = q ? parseSearchDateRange(q) : null;
 
-  const where: Prisma.PerjalananWhereInput | undefined = q
+  const searchWhere: Prisma.PerjalananWhereInput | undefined = q
     ? {
         OR: [
           { nomorSj: { contains: q, mode: "insensitive" } },
@@ -104,9 +107,18 @@ export async function getPerjalananList(
       }
     : undefined;
 
+  const where: Prisma.PerjalananWhereInput | undefined =
+    searchWhere || cabangId
+      ? {
+          ...(searchWhere ?? {}),
+          ...(cabangId ? { cabangId } : {}),
+        }
+      : undefined;
+
   const rows = await prisma.perjalanan.findMany({
     where,
     include: {
+      cabang: { select: { nama: true } },
       kendaraan: { select: { nomorPolisi: true } },
       driver: { select: { nama: true } },
       tujuan: {
@@ -130,6 +142,8 @@ export async function getPerjalananList(
     return {
       id: p.id,
       nomorSj: p.nomorSj,
+      cabangId: p.cabangId,
+      cabangNama: p.cabang?.nama ?? "Bekasi",
       tanggalBerangkat: formatTanggalID(p.tanggalBerangkat),
       tanggalBerangkatISO: formatDateInputWIB(p.tanggalBerangkat),
       kendaraan: p.kendaraan.nomorPolisi,
@@ -165,6 +179,8 @@ export type TujuanDetailDTO = {
 export type PerjalananDetailDTO = {
   id: string;
   nomorSj: string;
+  cabangId: string | null;
+  cabangNama: string;
   status: string;
   kendaraanId: string;
   kendaraanLabel: string;
@@ -195,6 +211,7 @@ export async function getPerjalananDetail(
   const p = await prisma.perjalanan.findUnique({
     where: { id },
     include: {
+      cabang: { select: { nama: true } },
       kendaraan: true,
       driver: { select: { nama: true } },
       pembuat: { select: { nama: true } },
@@ -234,6 +251,8 @@ export async function getPerjalananDetail(
   return {
     id: p.id,
     nomorSj: p.nomorSj,
+    cabangId: p.cabangId,
+    cabangNama: p.cabang?.nama ?? "Bekasi",
     status: p.status,
     kendaraanId: p.kendaraanId,
     kendaraanLabel: `${p.kendaraan.nomorPolisi} — ${p.kendaraan.merk} ${p.kendaraan.tipe}`,
@@ -357,9 +376,12 @@ export async function getFormOptions(include?: {
 //  DANA PENDING (Blueprint 4.5 Step 1) — kasbon di jalan, BELUM potong kas
 // ---------------------------------------------------------------------
 
-export async function getDanaPending(): Promise<number> {
+export async function getDanaPending(cabangId?: string | null): Promise<number> {
   const trips = await prisma.perjalanan.findMany({
-    where: { status: { in: [...STATUS_TRIP_AKTIF] } },
+    where: {
+      status: { in: [...STATUS_TRIP_AKTIF] },
+      ...(cabangId ? { cabangId } : {}),
+    },
     select: {
       uangJalan: true,
       tujuan: { select: { uangSatpam: true, uangGudang: true } },
@@ -374,9 +396,12 @@ export async function getDanaPending(): Promise<number> {
   );
 }
 
-export async function getTripAktifCount(): Promise<number> {
+export async function getTripAktifCount(cabangId?: string | null): Promise<number> {
   return prisma.perjalanan.count({
-    where: { status: { in: [...STATUS_TRIP_AKTIF] } },
+    where: {
+      status: { in: [...STATUS_TRIP_AKTIF] },
+      ...(cabangId ? { cabangId } : {}),
+    },
   });
 }
 
@@ -393,9 +418,14 @@ export type ManifestRowDTO = {
   totalUang: number;
 };
 
-export async function getManifestDiterbitkan(): Promise<ManifestRowDTO[]> {
+export async function getManifestDiterbitkan(
+  cabangId?: string | null
+): Promise<ManifestRowDTO[]> {
   const trips = await prisma.perjalanan.findMany({
-    where: { status: { in: ["DITUGASKAN", "BERJALAN"] } },
+    where: {
+      status: { in: ["DITUGASKAN", "BERJALAN"] },
+      ...(cabangId ? { cabangId } : {}),
+    },
     include: {
       driver: { select: { nama: true } },
       kendaraan: { select: { nomorPolisi: true } },

@@ -7,6 +7,7 @@ import { DataTable } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatRupiah } from "@/lib/utils/date";
+import type { CabangOption } from "@/modules/cabang/queries";
 import type { ArusKasDTO } from "../queries";
 import { KasManualForm } from "./kas-form";
 
@@ -16,7 +17,21 @@ const sumberLabel: Record<ArusKasDTO["sumber"], { text: string; level: "ABU" | "
   TRIP: { text: "Settlement Trip", level: "KUNING" },
 };
 
-export function KasClient({ data }: { data: ArusKasDTO[] }) {
+export function KasClient({
+  data,
+  canInputManual = true,
+  showCabangColumn = false,
+  cabangs,
+  defaultCabangId,
+  lockedCabangNama,
+}: {
+  data: ArusKasDTO[];
+  canInputManual?: boolean;
+  showCabangColumn?: boolean;
+  cabangs?: CabangOption[];
+  defaultCabangId?: string;
+  lockedCabangNama?: string | null;
+}) {
   const [formOpen, setFormOpen] = useState(false);
 
   const columns: ColumnDef<ArusKasDTO, unknown>[] = [
@@ -27,6 +42,17 @@ export function KasClient({ data }: { data: ArusKasDTO[] }) {
         <span className="font-mono text-xs text-slate-600">{row.original.nomorRef}</span>
       ),
     },
+    ...(showCabangColumn
+      ? [
+          {
+            accessorKey: "cabangNama",
+            header: "Cabang",
+            cell: ({ row }) => (
+              <Badge level="BIRU">{row.original.cabangNama}</Badge>
+            ),
+          } as ColumnDef<ArusKasDTO, unknown>,
+        ]
+      : []),
     { accessorKey: "tanggal", header: "Tanggal" },
     {
       accessorKey: "keterangan",
@@ -79,7 +105,7 @@ export function KasClient({ data }: { data: ArusKasDTO[] }) {
     },
     {
       accessorKey: "saldoSesudah",
-      header: "Saldo",
+      header: showCabangColumn ? "Saldo Cabang" : "Saldo",
       cell: ({ row }) => (
         <span className="font-medium">{formatRupiah(row.original.saldoSesudah)}</span>
       ),
@@ -89,19 +115,29 @@ export function KasClient({ data }: { data: ArusKasDTO[] }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
-        <Button onClick={() => setFormOpen(true)}>
-          <Plus size={16} /> Input Kas Manual
-        </Button>
-      </div>
+      {canInputManual && (
+        <div className="flex justify-end">
+          <Button onClick={() => setFormOpen(true)}>
+            <Plus size={16} /> Input Kas Manual
+          </Button>
+        </div>
+      )}
 
       <DataTable
         columns={columns}
         data={data}
-        searchPlaceholder="Cari no. ref, keterangan, pemberi, penerima..."
+        searchPlaceholder="Cari no. ref, cabang, keterangan, pemberi, penerima..."
       />
 
-      <KasManualForm open={formOpen} onClose={() => setFormOpen(false)} />
+      {canInputManual && (
+        <KasManualForm
+          open={formOpen}
+          onClose={() => setFormOpen(false)}
+          cabangs={cabangs}
+          defaultCabangId={defaultCabangId}
+          lockedCabangNama={lockedCabangNama}
+        />
+      )}
     </div>
   );
 }

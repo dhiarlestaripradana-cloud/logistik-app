@@ -77,6 +77,8 @@ export function renderLaporanDriverHtml(d: LaporanDriverDTO): string {
   table.trip th { background: #efefef; font-size: 9px; letter-spacing: 0.3px; }
   table.trip tr { page-break-inside: avoid; }
   tr.anomali td { background: #fee2e2; }
+  table.trip thead { display: table-header-group; }
+  table.trip tfoot { display: table-row-group; }
   tfoot td { background: #efefef; font-weight: bold; }
 
   .ttd { display: flex; justify-content: space-between; margin-top: 26px; page-break-inside: avoid; }

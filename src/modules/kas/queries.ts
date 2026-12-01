@@ -6,6 +6,8 @@ import { ORDER_KAS_TERBARU } from "./ledger";
 export type ArusKasDTO = {
   id: string;
   nomorRef: string;
+  cabangId: string | null;
+  cabangNama: string;
   tanggal: string;
   tipe: "MASUK" | "KELUAR";
   kategori: string;
@@ -18,17 +20,23 @@ export type ArusKasDTO = {
   sumber: "MANUAL" | "OPERASIONAL" | "TRIP";
 };
 
-export type FilterKas = { dari?: string; sampai?: string };
+export type FilterKas = {
+  dari?: string;
+  sampai?: string;
+  cabangId?: string | null;
+};
 
-const rentangTanggal = (f?: FilterKas): Prisma.ArusKasWhereInput =>
-  f?.dari || f?.sampai
+const rentangTanggal = (f?: FilterKas): Prisma.ArusKasWhereInput => ({
+  ...(f?.dari || f?.sampai
     ? {
         tanggal: {
           ...(f.dari ? { gte: parseDateOnlyUTC(f.dari) } : {}),
           ...(f.sampai ? { lte: parseDateOnlyUTC(f.sampai) } : {}),
         },
       }
-    : {};
+    : {}),
+  ...(f?.cabangId ? { cabangId: f.cabangId } : {}),
+});
 
 // =====================================================================
 //  PURE HELPER: Kalkulasi Rekap Buku Kas (Net vs Gross)
@@ -55,8 +63,6 @@ export function hitungRekapBukuKas(
     rows.filter((r) => r.tipe === "KELUAR").reduce((sum, r) => sum + r.nominal, 0)
   );
 
-  // Uang kembalian sisa kasbon dari sopir (MASUK dari SETTLEMENT_TRIP)
-  // Bukan pemasukan perusahaan, melainkan pengurang pengeluaran kasbon
   const totalPengembalianTrip = toMoney(
     rows
       .filter((r) => r.tipe === "MASUK" && r.kategori === "SETTLEMENT_TRIP")
@@ -87,6 +93,7 @@ export async function getArusKasList(filter?: FilterKas): Promise<ArusKasDTO[]> 
       nominal: { gt: 0 },
     },
     include: {
+      cabang: { select: { nama: true } },
       pembuat: { select: { nama: true } },
       operasional: { select: { id: true } },
       perjalanan: { select: { nomorSj: true } },
@@ -97,6 +104,8 @@ export async function getArusKasList(filter?: FilterKas): Promise<ArusKasDTO[]> 
   return rows.map((r) => ({
     id: r.id,
     nomorRef: r.nomorRef,
+    cabangId: r.cabangId,
+    cabangNama: r.cabang?.nama ?? "Bekasi",
     tanggal: formatTanggalID(r.tanggal),
     tipe: r.tipe,
     kategori: r.kategori,
@@ -110,17 +119,67 @@ export async function getArusKasList(filter?: FilterKas): Promise<ArusKasDTO[]> 
   }));
 }
 
-export async function getSaldoKas(): Promise<number> {
-  const last = await prisma.arusKas.findFirst({
-    orderBy: ORDER_KAS_TERBARU,
-    select: { saldoSesudah: true },
+export type SaldoPerCabangDTO = {
+  cabangId: string;
+  kode: string;
+  nama: string;
+  saldo: number;
+};
+
+/**
+ * Mengambil saldo terkini per cabang (hanya cabang aktif + cabang yg punya saldo).
+ */
+export async function getSaldoKasPerCabang(): Promise<SaldoPerCabangDTO[]> {
+  const cabangs = await prisma.cabang.findMany({
+    orderBy: { createdAt: "asc" },
+    select: { id: true, kode: true, nama: true, isActive: true },
   });
-  return last ? Number(last.saldoSesudah) : 0;
+
+  const hasil = await Promise.all(
+    cabangs.map(async (c) => {
+      const last = await prisma.arusKas.findFirst({
+        where: { cabangId: c.id },
+        orderBy: ORDER_KAS_TERBARU,
+        select: { saldoSesudah: true },
+      });
+      return {
+        cabangId: c.id,
+        kode: c.kode,
+        nama: c.nama,
+        isActive: c.isActive,
+        saldo: last ? Number(last.saldoSesudah) : 0,
+      };
+    })
+  );
+
+  return hasil
+    .filter((x) => x.isActive || x.saldo !== 0)
+    .map(({ cabangId, kode, nama, saldo }) => ({ cabangId, kode, nama, saldo }));
+}
+
+/**
+ * Jika `cabangId` diberikan → saldo cabang tersebut.
+ * Jika `cabangId` null/undefined → total saldo gabungan seluruh cabang.
+ */
+export async function getSaldoKas(cabangId?: string | null): Promise<number> {
+  if (cabangId) {
+    const last = await prisma.arusKas.findFirst({
+      where: { cabangId },
+      orderBy: ORDER_KAS_TERBARU,
+      select: { saldoSesudah: true },
+    });
+    return last ? Number(last.saldoSesudah) : 0;
+  }
+
+  const perCabang = await getSaldoKasPerCabang();
+  return toMoney(perCabang.reduce((sum, c) => sum + c.saldo, 0));
 }
 
 export type BukuKasDTO = {
   periodeDari: string;
   periodeSampai: string;
+  cabangLabel: string;
+  isGabungan: boolean;
   saldoAwal: number;
   totalMasuk: number;
   totalKeluar: number;
@@ -131,25 +190,90 @@ export type BukuKasDTO = {
   rows: ArusKasDTO[];
 };
 
-export async function getBukuKas(dari: string, sampai: string): Promise<BukuKasDTO> {
+export async function getBukuKas(
+  dari: string,
+  sampai: string,
+  cabangId?: string | null
+): Promise<BukuKasDTO> {
   const dariDate = parseDateOnlyUTC(dari);
+  const sampaiDate = parseDateOnlyUTC(sampai);
+  const isGabungan = !cabangId;
 
-  const [sebelum, rowsDesc] = await Promise.all([
-    prisma.arusKas.findFirst({
-      where: { tanggal: { lt: dariDate } },
-      orderBy: ORDER_KAS_TERBARU,
-      select: { saldoSesudah: true },
+  let cabangLabel = "Semua Cabang (Gabungan)";
+  if (cabangId) {
+    const cabang = await prisma.cabang.findUnique({
+      where: { id: cabangId },
+      select: { nama: true },
+    });
+    cabangLabel = cabang ? `Cabang ${cabang.nama}` : "Cabang";
+  }
+
+  // Hitung Saldo Awal Periode murni dari agregasi (MASUK - KELUAR) untuk tanggal < dariDate
+  // agar tetap 100% akurat sekalipun terdapat transaksi nota mundur tanggal (backdate).
+  const [aggSebelum, rawRows] = await Promise.all([
+    prisma.arusKas.groupBy({
+      by: ["tipe"],
+      where: {
+        ...(cabangId ? { cabangId } : {}),
+        tanggal: { lt: dariDate },
+        nominal: { gt: 0 },
+      },
+      _sum: { nominal: true },
     }),
-    getArusKasList({ dari, sampai }),
+    prisma.arusKas.findMany({
+      where: {
+        ...(cabangId ? { cabangId } : {}),
+        tanggal: { gte: dariDate, lte: sampaiDate },
+        nominal: { gt: 0 },
+      },
+      include: {
+        cabang: { select: { nama: true } },
+        pembuat: { select: { nama: true } },
+        operasional: { select: { id: true } },
+        perjalanan: { select: { nomorSj: true } },
+      },
+      orderBy: [{ tanggal: "asc" }, { createdAt: "asc" }, { nomorRef: "asc" }],
+    }),
   ]);
 
-  const rows = [...rowsDesc].reverse(); // Urut kronologis untuk pembukuan
-  const saldoAwal = sebelum ? Number(sebelum.saldoSesudah) : 0;
+  let masukSebelum = 0;
+  let keluarSebelum = 0;
+  for (const g of aggSebelum) {
+    const val = Number(g._sum.nominal ?? 0);
+    if (g.tipe === "MASUK") masukSebelum += val;
+    else keluarSebelum += val;
+  }
+  const saldoAwal = toMoney(masukSebelum - keluarSebelum);
+
+  let running = saldoAwal;
+  const rows: ArusKasDTO[] = rawRows.map((r) => {
+    const nom = Number(r.nominal);
+    running = toMoney(r.tipe === "MASUK" ? running + nom : running - nom);
+    return {
+      id: r.id,
+      nomorRef: r.nomorRef,
+      cabangId: r.cabangId,
+      cabangNama: r.cabang?.nama ?? "Bekasi",
+      tanggal: formatTanggalID(r.tanggal),
+      tipe: r.tipe,
+      kategori: r.kategori,
+      nominal: nom,
+      keterangan: r.keterangan,
+      pemberi: r.pemberi ?? "—",
+      penerima: r.penerima ?? "—",
+      saldoSesudah: running,
+      dibuatOleh: r.pembuat.nama,
+      sumber: r.operasional ? "OPERASIONAL" : r.perjalanan ? "TRIP" : "MANUAL",
+    };
+  });
+
   const rekap = hitungRekapBukuKas(rows, saldoAwal);
 
   return {
     periodeDari: dari,
     periodeSampai: sampai,
+    cabangLabel,
+    isGabungan,
     saldoAwal,
     ...rekap,
     rows,

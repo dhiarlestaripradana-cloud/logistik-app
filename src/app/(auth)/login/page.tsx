@@ -1,14 +1,27 @@
 "use client";
 
 import Image from "next/image";
-import { useActionState, useEffect } from "react";
-import { loginAction, type LoginState } from "@/modules/auth/actions";
+import { useActionState, useEffect, useState } from "react";
+import {
+  loginAction,
+  logoutTanpaRedirect,
+  type LoginState,
+} from "@/modules/auth/actions";
 
 export default function LoginPage() {
   const [state, formAction, pending] = useActionState<LoginState, FormData>(
     loginAction,
     null
   );
+  const [expiredNotice, setExpiredNotice] = useState(false);
+
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.has("expired")) {
+      setExpiredNotice(true);
+      void logoutTanpaRedirect();
+    }
+  }, []);
 
   useEffect(() => {
     if (state?.success && state.redirectTo) {
@@ -71,6 +84,12 @@ export default function LoginPage() {
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
             />
           </div>
+
+          {expiredNotice && !state?.error && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              Sesi Anda telah berakhir atau akses akun diperbarui. Silakan masuk kembali.
+            </p>
+          )}
 
           {state?.error && (
             <p
