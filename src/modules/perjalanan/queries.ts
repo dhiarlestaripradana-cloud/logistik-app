@@ -8,6 +8,7 @@ import {
 } from "@/lib/utils/date";
 import { parseDateRangeYMD } from "@/lib/utils/search";
 import { urlBukti } from "@/lib/url-bukti";
+import { KATEGORI_LABEL } from "@/modules/sj-eksternal/schema";
 
 // =====================================================================
 //  Query modul Perjalanan — semua DTO plain-serializable
@@ -524,4 +525,38 @@ export async function getManifestDiterbitkan(
       totalUang: uangJalan + uangSatpam + uangGudang
     };
   });
+}
+
+export type ManifestSjEksternalDTO = {
+  nomorSj: string;
+  tanggal: string;
+  namaPengirim: string;
+  kategoriLabel: string;
+  tujuan: string;
+};
+
+export async function getManifestSjEksternalDibawa(
+  cabangId?: string | null
+): Promise<ManifestSjEksternalDTO[]> {
+  const rows = await prisma.suratJalanEksternal.findMany({
+    where: {
+      status: "DIBAWA",
+      ...(cabangId ? { cabangId } : {}),
+    },
+    include: {
+      customer: { select: { nama: true, wilayah: true } },
+    },
+    orderBy: [{ tanggal: "asc" }, { createdAt: "asc" }],
+  });
+
+  return rows.map((r) => ({
+    nomorSj: r.nomorSj,
+    tanggal: formatTanggalID(r.tanggal),
+    namaPengirim: r.namaPengirim,
+    kategoriLabel: KATEGORI_LABEL[r.kategoriPengirim] ?? r.kategoriPengirim,
+    tujuan:
+      r.customer.wilayah && r.customer.wilayah !== "-"
+        ? `${r.customer.nama} (${r.customer.wilayah})`
+        : r.customer.nama,
+  }));
 }

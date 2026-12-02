@@ -1,9 +1,13 @@
-import { escapeHtml as esc } from "@/lib/pdf";
+import { escapeHtml as esc, getLogoDataUri } from "@/lib/pdf";
 import { formatRupiah, formatTanggalID } from "@/lib/utils/date";
-import type { ManifestRowDTO } from "../queries";
+import type { ManifestRowDTO, ManifestSjEksternalDTO } from "../queries";
 import { PERUSAHAAN } from "./template";
 
-export function renderManifestHtml(data: ManifestRowDTO[]): string {
+export function renderManifestHtml(
+  data: ManifestRowDTO[],
+  sjEksternal: ManifestSjEksternalDTO[] = []
+): string {
+  const logoDataUri = getLogoDataUri();
   const grandTotal = data.reduce((s, r) => s + r.totalUang, 0);
   const printDate = formatTanggalID(new Date());
 
@@ -15,18 +19,23 @@ export function renderManifestHtml(data: ManifestRowDTO[]): string {
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: Arial, Helvetica, sans-serif; font-size: 10.5px; color: #111; padding: 24px 28px; }
-    .b { font-weight: bold; } .xs { font-size: 9px; } .muted { color: #666; }
+    .b { font-weight: bold; } .c { text-align: center; } .xs { font-size: 9px; } .muted { color: #666; }
     .mono { font-family: 'Courier New', monospace; font-size: 10.5px; }
     .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-    .kop { display: flex; justify-content: space-between; border-bottom: 3px double #111; padding-bottom: 10px; margin-bottom: 20px; }
+    .kop { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px double #111; padding-bottom: 10px; margin-bottom: 18px; }
+    .kop-kiri { display: flex; align-items: center; gap: 10px; }
+    .kop-logo { width: 44px; height: 44px; object-fit: contain; flex-shrink: 0; }
     .kop h1 { font-size: 14px; }
-    .kop .sub { font-size: 9px; color: #444; margin-top: 3px; line-height: 1.5; }
+    .kop .sub { font-size: 9px; color: #444; margin-top: 3px; line-height: 1.5; max-width: 370px; }
     .doc-title { text-align: right; }
     .doc-title h2 { font-size: 14px; letter-spacing: 1px; }
-    .periode { font-size: 10px; margin-top: 3px; }
+    .periode { font-size: 9.5px; margin-top: 3px; }
 
-    table.trip { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+    .sec-title { font-size: 10.5px; font-weight: bold; letter-spacing: 0.4px; margin: 14px 0 6px; color: #1e293b; text-transform: uppercase; display: flex; justify-content: space-between; align-items: baseline; }
+    .sec-title .count { font-size: 9px; font-weight: normal; color: #555; text-transform: none; }
+
+    table.trip { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
     table.trip th, table.trip td { border: 1px solid #444; padding: 5px 6px; vertical-align: top; }
     table.trip th { background: #efefef; font-size: 9px; letter-spacing: 0.3px; text-align: left; }
     table.trip tr { page-break-inside: avoid; }
@@ -42,23 +51,30 @@ export function renderManifestHtml(data: ManifestRowDTO[]): string {
 </head>
 <body>
   <div class="kop">
-    <div>
-      <h1>${esc(PERUSAHAAN.nama)}</h1>
-      <div class="sub">${esc(PERUSAHAAN.alamat)}<br/>Logistik &amp; Distribusi — Laporan Kasbon Berjalan</div>
+    <div class="kop-kiri">
+      ${logoDataUri ? `<img src="${logoDataUri}" alt="Logo" class="kop-logo" />` : ""}
+      <div>
+        <h1>${esc(PERUSAHAAN.nama)}</h1>
+        <div class="sub">${esc(PERUSAHAAN.alamat)}<br/>Logistik &amp; Distribusi — Manifest Pengiriman Aktif</div>
+      </div>
     </div>
     <div class="doc-title">
       <h2>MANIFEST KEBERANGKATAN AKTIF</h2>
-      <div class="periode">Status: <b>DITUGASKAN &amp; BERJALAN</b></div>
+      <div class="periode">Internal: <b>DITUGASKAN / BERJALAN</b> · Eksternal: <b>DIBAWA</b></div>
       <div class="periode">Dicetak: ${esc(printDate)}</div>
     </div>
   </div>
 
+  <div class="sec-title">
+    <span>I. Surat Jalan Internal (Armada Kantor)</span>
+    <span class="count">${data.length} perjalanan aktif</span>
+  </div>
   <table class="trip">
     <thead>
       <tr>
         <th style="width:120px">Driver &amp; Armada</th>
         <th style="width:105px">No. Surat Jalan</th>
-        <th style="width:145px">Tujuan Customer</th>
+        <th style="width:145px">Tujuan Pengiriman</th>
         <th style="width:85px; text-align: right;">Uang Jalan</th>
         <th style="width:85px; text-align: right;">Uang Satpam</th>
         <th style="width:85px; text-align: right;">Uang Gudang</th>
@@ -68,7 +84,7 @@ export function renderManifestHtml(data: ManifestRowDTO[]): string {
     <tbody>
       ${
         data.length === 0
-          ? `<tr><td colspan="7" style="text-align:center;padding:14px" class="muted">Tidak ada armada yang sedang berjalan (Status Ditugaskan / Berjalan kosong).</td></tr>`
+          ? `<tr><td colspan="7" style="text-align:center;padding:14px" class="muted">Tidak ada armada internal yang sedang berjalan (Status Ditugaskan / Berjalan kosong).</td></tr>`
           : data
               .map(
                 (row) => `
@@ -97,6 +113,45 @@ export function renderManifestHtml(data: ManifestRowDTO[]): string {
     </tfoot>
   </table>
 
+  <div class="sec-title">
+    <span>II. Surat Jalan Eksternal (Status: Dibawa)</span>
+    <span class="count">${sjEksternal.length} dokumen dibawa</span>
+  </div>
+  <table class="trip">
+    <thead>
+      <tr>
+        <th style="width:34px; text-align: center;">No</th>
+        <th style="width:145px">No. Surat Jalan</th>
+        <th style="width:220px">Pengirim</th>
+        <th>Tujuan</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${
+        sjEksternal.length === 0
+          ? `<tr><td colspan="4" style="text-align:center;padding:14px" class="muted">Tidak ada Surat Jalan Eksternal yang sedang dibawa.</td></tr>`
+          : sjEksternal
+              .map(
+                (eks, idx) => `
+        <tr>
+          <td class="c">${idx + 1}</td>
+          <td>
+            <span class="mono b">${esc(eks.nomorSj)}</span><br/>
+            <span class="xs muted">${esc(eks.tanggal)}</span>
+          </td>
+          <td>
+            <span class="b">${esc(eks.namaPengirim)}</span><br/>
+            <span class="xs muted">${esc(eks.kategoriLabel)}</span>
+          </td>
+          <td>${esc(eks.tujuan)}</td>
+        </tr>
+      `
+              )
+              .join("")
+      }
+    </tbody>
+  </table>
+
   <div class="ttd">
     <div class="ttd-box">
       <div>Disiapkan oleh (Admin),</div>
@@ -105,7 +160,7 @@ export function renderManifestHtml(data: ManifestRowDTO[]): string {
   </div>
 
   <div class="footer">
-    Catatan: Manifest ini menampilkan Surat Jalan berstatus "DITUGASKAN" dan "BERJALAN" yang kasbonnya sedang menggantung. · Dicetak oleh Sistem Operasional ${esc(PERUSAHAAN.nama)}
+    Catatan: Manifest ini menampilkan Surat Jalan Internal berstatus "DITUGASKAN / BERJALAN" serta Surat Jalan Eksternal berstatus "DIBAWA" (dokumen berstatus DIKEMBALIKAN otomatis tidak ditampilkan). · Dicetak oleh Sistem Operasional ${esc(PERUSAHAAN.nama)}
   </div>
 </body>
 </html>`;

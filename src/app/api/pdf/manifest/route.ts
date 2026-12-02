@@ -2,7 +2,10 @@ import { prisma } from "@/lib/db";
 import { resolveCabangScope } from "@/lib/auth-guard";
 import { buildFilterPdfFilename, servePdfResponse } from "@/lib/pdf";
 import { formatDateInputWIB, todayDateWIB } from "@/lib/utils/date";
-import { getManifestDiterbitkan } from "@/modules/perjalanan/queries";
+import {
+  getManifestDiterbitkan,
+  getManifestSjEksternalDibawa,
+} from "@/modules/perjalanan/queries";
 import { renderManifestHtml } from "@/modules/perjalanan/pdf/template-manifest";
 
 export const dynamic = "force-dynamic";
@@ -15,8 +18,9 @@ export async function GET(req: Request) {
     permission: "perjalanan",
     renderHtml: async (ctx) => {
       const cabangId = resolveCabangScope(ctx, sp.get("cabangId"));
-      const [manifestData, cabangRow] = await Promise.all([
+      const [manifestData, sjEksternalDibawa, cabangRow] = await Promise.all([
         getManifestDiterbitkan(cabangId),
+        getManifestSjEksternalDibawa(cabangId),
         cabangId
           ? prisma.cabang.findUnique({
               where: { id: cabangId },
@@ -26,7 +30,7 @@ export async function GET(req: Request) {
       ]);
       const tglIso = formatDateInputWIB(todayDateWIB());
       return {
-        html: renderManifestHtml(manifestData),
+        html: renderManifestHtml(manifestData, sjEksternalDibawa),
         filename: buildFilterPdfFilename(
           "Manifest-Aktif",
           [cabangRow?.nama ? `Cabang-${cabangRow.nama}` : "Semua-Cabang"],
