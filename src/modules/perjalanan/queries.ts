@@ -77,9 +77,18 @@ export async function getPerjalananList(
           {
             tujuan: {
               some: {
-                customer: {
-                  nama: { contains: q, mode: "insensitive" },
-                },
+                OR: [
+                  {
+                    customer: {
+                      nama: { contains: q, mode: "insensitive" },
+                    },
+                  },
+                  {
+                    supplier: {
+                      namaPt: { contains: q, mode: "insensitive" },
+                    },
+                  },
+                ],
               },
             },
           },
@@ -122,7 +131,10 @@ export async function getPerjalananList(
       kendaraan: { select: { nomorPolisi: true } },
       driver: { select: { nama: true } },
       tujuan: {
-        include: { customer: { select: { nama: true } } },
+        include: {
+          customer: { select: { nama: true } },
+          supplier: { select: { namaPt: true } },
+        },
         orderBy: { urutan: "asc" },
       },
     },
@@ -131,7 +143,9 @@ export async function getPerjalananList(
 
   return rows.map((p) => {
     const daftarNamaTujuan = p.tujuan.map(
-      (t) => t.customer?.nama || "(Tanpa Nama)"
+      (t) =>
+        t.customer?.nama ??
+        (t.supplier ? `[Supplier] ${t.supplier.namaPt}` : "(Tanpa Nama)")
     );
     const jumlahTujuan = p.tujuan.length;
     const labelDrop =
@@ -166,7 +180,9 @@ export async function getPerjalananList(
 export type TujuanDetailDTO = {
   id: string;
   urutan: number;
+  tipeTujuan: "CUSTOMER" | "SUPPLIER";
   customerId: string;
+  supplierId: string;
   kodeCustomer: string;
   namaCustomer: string;
   alamat: string;
@@ -216,7 +232,7 @@ export async function getPerjalananDetail(
       driver: { select: { nama: true } },
       pembuat: { select: { nama: true } },
       tujuan: {
-        include: { customer: true },
+        include: { customer: true, supplier: true },
         orderBy: { urutan: "asc" },
       },
       // Tarik juga laporan biayanya buat arsip foto bukti
@@ -225,18 +241,41 @@ export async function getPerjalananDetail(
   });
   if (!p) return null;
 
-  const tujuan = p.tujuan.map((t) => ({
-    id: t.id,
-    urutan: t.urutan,
-    customerId: t.customerId,
-    kodeCustomer: t.customer.kodeCustomer,
-    namaCustomer: t.customer.nama,
-    alamat: t.customer.alamat,
-    wilayah: t.customer.wilayah,
-    uangSatpam: Number(t.uangSatpam),
-    uangGudang: Number(t.uangGudang),
-    statusDrop: t.statusDrop,
-  }));
+  const tujuan: TujuanDetailDTO[] = p.tujuan.map((t) => {
+    if (t.supplier) {
+      return {
+        id: t.id,
+        urutan: t.urutan,
+        tipeTujuan: "SUPPLIER",
+        customerId: "",
+        supplierId: t.supplierId ?? t.supplier.id,
+        kodeCustomer: "SUPPLIER",
+        namaCustomer: t.supplier.namaPt,
+        alamat: t.supplier.alamat?.trim() || "-",
+        wilayah: t.supplier.pic
+          ? `PIC: ${t.supplier.pic}`
+          : "Master Supplier",
+        uangSatpam: Number(t.uangSatpam),
+        uangGudang: Number(t.uangGudang),
+        statusDrop: t.statusDrop,
+      };
+    }
+
+    return {
+      id: t.id,
+      urutan: t.urutan,
+      tipeTujuan: "CUSTOMER",
+      customerId: t.customerId ?? "",
+      supplierId: "",
+      kodeCustomer: t.customer?.kodeCustomer ?? "-",
+      namaCustomer: t.customer?.nama ?? "(Tanpa Nama)",
+      alamat: t.customer?.alamat ?? "-",
+      wilayah: t.customer?.wilayah ?? "-",
+      uangSatpam: Number(t.uangSatpam),
+      uangGudang: Number(t.uangGudang),
+      statusDrop: t.statusDrop,
+    };
+  });
 
   const bukti = (p.laporan?.biaya ?? [])
     .filter((b) => b.fotoBuktiUrl)
@@ -298,17 +337,26 @@ export type CustomerOption = {
   defaultUangGudang: number;
 };
 
+export type SupplierOption = {
+  id: string;
+  namaPt: string;
+  pic: string | null;
+  kontak: string | null;
+  alamat: string | null;
+};
+
 export type FormOptions = {
   kendaraan: KendaraanOption[];
   drivers: DriverOption[];
   customers: CustomerOption[];
+  suppliers: SupplierOption[];
 };
 
 export async function getFormOptions(include?: {
   kendaraanId?: string;
   driverId?: string;
 }): Promise<FormOptions> {
-  const [kendaraanRows, jenisRows, driverRows, tripAktif, customerRows] =
+  const [kendaraanRows, jenisRows, driverRows, tripAktif, customerRows, supplierRows] =
     await Promise.all([
       prisma.kendaraan.findMany({
         where: {
@@ -333,6 +381,9 @@ export async function getFormOptions(include?: {
       prisma.customer.findMany({
         where: { isActive: true },
         orderBy: [{ wilayah: "asc" }, { nama: "asc" }],
+      }),
+      prisma.supplier.findMany({
+        orderBy: { namaPt: "asc" },
       }),
     ]);
 
@@ -368,6 +419,13 @@ export async function getFormOptions(include?: {
       alamat: c.alamat,
       defaultUangSatpam: Number(c.defaultUangSatpam),
       defaultUangGudang: Number(c.defaultUangGudang),
+    })),
+    suppliers: supplierRows.map((s) => ({
+      id: s.id,
+      namaPt: s.namaPt,
+      pic: s.pic,
+      kontak: s.kontak,
+      alamat: s.alamat,
     })),
   };
 }
@@ -429,7 +487,13 @@ export async function getManifestDiterbitkan(
     include: {
       driver: { select: { nama: true } },
       kendaraan: { select: { nomorPolisi: true } },
-      tujuan: { include: { customer: { select: { nama: true } } } }
+      tujuan: {
+        include: {
+          customer: { select: { nama: true } },
+          supplier: { select: { namaPt: true } },
+        },
+        orderBy: { urutan: "asc" },
+      }
     },
     orderBy: { driver: { nama: "asc" } }
   });
@@ -441,7 +505,13 @@ export async function getManifestDiterbitkan(
     const uangSatpam = t.tujuan.reduce((s, d) => s + Number(d.uangSatpam), 0);
     const uangGudang = t.tujuan.reduce((s, d) => s + Number(d.uangGudang), 0);
     
-    const namaCustomers = t.tujuan.map(d => d.customer?.nama || "(Tanpa Nama)").join(" ; ");
+    const namaCustomers = t.tujuan
+      .map(
+        (d) =>
+          d.customer?.nama ??
+          (d.supplier ? `[Supplier] ${d.supplier.namaPt}` : "(Tanpa Nama)")
+      )
+      .join(" ; ");
 
     return {
       nomorSj: t.nomorSj,

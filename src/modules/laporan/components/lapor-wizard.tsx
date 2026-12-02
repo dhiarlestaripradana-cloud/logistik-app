@@ -500,9 +500,9 @@ export function LaporWizard({
       {/* ── LANGKAH 3: BIAYA LAPANGAN ── */}
       {draft.step === 2 && (
         <section className="space-y-3">
-          {/* (4) Parkir per customer — daftar dinamis sesuai tujuan trip */}
+          {/* (4) Parkir per titik tujuan — daftar dinamis sesuai tujuan trip */}
           <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
-            <h3 className="text-sm font-semibold text-slate-700">Parkir per Customer</h3>
+            <h3 className="text-sm font-semibold text-slate-700">Parkir per Titik Tujuan</h3>
             {tugas.tujuan.map((t) => (
               <div key={t.id}>
                 <Label htmlFor={`parkir-${t.id}`}>

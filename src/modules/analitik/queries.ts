@@ -524,6 +524,7 @@ export async function getLaporanOperasional(f: {
             uangGudang: true,
             statusDrop: true,
             customer: { select: { nama: true, wilayah: true } },
+            supplier: { select: { namaPt: true } },
           },
         },
         laporan: {
@@ -554,9 +555,15 @@ export async function getLaporanOperasional(f: {
 
     // --- TABEL 3: RUTE ---
     const namaCustomers = t.tujuan
-      .map((tj) => tj.customer?.nama || "(Tanpa Nama)")
+      .map(
+        (tj) =>
+          tj.customer?.nama ??
+          (tj.supplier ? `[Supplier] ${tj.supplier.namaPt}` : "(Tanpa Nama)")
+      )
       .join(" ; ");
-    const wilayahs = t.tujuan.map((tj) => tj.customer?.wilayah || "-").join(" ; ");
+    const wilayahs = t.tujuan
+      .map((tj) => tj.customer?.wilayah || (tj.supplier ? "Master Supplier" : "-"))
+      .join(" ; ");
 
     tabel3.push({
       driverId: did,
@@ -607,7 +614,9 @@ export async function getLaporanOperasional(f: {
         tabel4.push({
           tanggal: formatTanggalID(t.tanggalBerangkat),
           driver: t.driver.nama,
-          customer: dest?.customer?.nama || "(Di Luar Rute)",
+          customer:
+            dest?.customer?.nama ??
+            (dest?.supplier ? `[Supplier] ${dest.supplier.namaPt}` : "(Di Luar Rute)"),
           nominal: nom,
         });
       }
@@ -784,6 +793,7 @@ export async function getLaporanAuditParkir(f: {
       },
       include: {
         customer: { select: { id: true, nama: true, wilayah: true } },
+        supplier: { select: { id: true, namaPt: true } },
         perjalanan: {
           include: {
             driver: { select: { nama: true } },
@@ -799,8 +809,8 @@ export async function getLaporanAuditParkir(f: {
         },
       },
       orderBy: [
-        { customer: { nama: "asc" } },
         { perjalanan: { tanggalBerangkat: "asc" } },
+        { urutan: "asc" },
       ],
     }),
   ]);
@@ -809,9 +819,14 @@ export async function getLaporanAuditParkir(f: {
   const mapGrup = new Map<string, GrupCustomerParkir>();
 
   for (const tj of tujuans) {
-    const custKey = tj.customerId;
-    const custName = tj.customer?.nama || "(Tanpa Customer)";
-    const wilayah = tj.customer?.wilayah || "-";
+    const custKey = tj.customerId
+      ? `CUST:${tj.customerId}`
+      : `SUPP:${tj.supplierId ?? tj.id}`;
+    const custName =
+      tj.customer?.nama ??
+      (tj.supplier ? `[Supplier] ${tj.supplier.namaPt}` : "(Tanpa Tujuan)");
+    const wilayah =
+      tj.customer?.wilayah || (tj.supplier ? "Master Supplier" : "-");
 
     if (!mapGrup.has(custKey)) {
       mapGrup.set(custKey, { customerNama: custName, wilayah, riwayat: [] });
@@ -831,6 +846,8 @@ export async function getLaporanAuditParkir(f: {
 
   return {
     periodeLabel,
-    grup: Array.from(mapGrup.values()),
+    grup: Array.from(mapGrup.values()).sort((a, b) =>
+      a.customerNama.localeCompare(b.customerNama, "id-ID")
+    ),
   };
 }

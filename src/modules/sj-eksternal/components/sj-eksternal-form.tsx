@@ -66,12 +66,12 @@ export function SjEksternalForm({
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-4">
-          <div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="min-w-0">
             <Label htmlFor="tanggal">Tanggal *</Label>
             <Input id="tanggal" name="tanggal" type="date" required />
           </div>
-          <div>
+          <div className="min-w-0">
             <Label htmlFor="kategoriPengirim">Kategori Pengirim *</Label>
             <Select id="kategoriPengirim" name="kategoriPengirim" defaultValue="SALES" required>
               {KATEGORI_PENGIRIM.map((k) => (

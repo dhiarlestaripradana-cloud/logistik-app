@@ -39,7 +39,10 @@ export type TugasAktifDTO = {
 
 const INCLUDE_TUGAS_AKTIF = {
   kendaraan: { select: { nomorPolisi: true, merk: true, tipe: true } },
-  tujuan: { include: { customer: true }, orderBy: { urutan: "asc" as const } },
+  tujuan: {
+    include: { customer: true, supplier: true },
+    orderBy: { urutan: "asc" as const },
+  },
   laporan: { select: { status: true, catatanAdmin: true } },
 } satisfies Prisma.PerjalananInclude;
 
@@ -63,9 +66,13 @@ function mapTugasAktifDTO(p: PerjalananTugasPayload): TugasAktifDTO {
     tujuan: p.tujuan.map((t) => ({
       id: t.id,
       urutan: t.urutan,
-      namaCustomer: t.customer?.nama || "(Tanpa Customer)",
-      alamat: t.customer?.alamat || "-",
-      wilayah: t.customer?.wilayah || "-",
+      namaCustomer:
+        t.customer?.nama ??
+        (t.supplier ? `[Supplier] ${t.supplier.namaPt}` : "(Tanpa Tujuan)"),
+      alamat: t.customer?.alamat ?? t.supplier?.alamat?.trim() ?? "-",
+      wilayah:
+        t.customer?.wilayah ??
+        (t.supplier?.pic ? `PIC: ${t.supplier.pic}` : "Master Supplier"),
       statusDrop: t.statusDrop,
       uangSatpam: Number(t.uangSatpam || 0),
       uangGudang: Number(t.uangGudang || 0),

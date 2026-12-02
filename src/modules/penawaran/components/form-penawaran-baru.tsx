@@ -118,15 +118,15 @@ function PerusahaanSearchSelect({
       >
         {sumber === "CUSTOMER" && terpilihCustomer ? (
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="rounded bg-blue-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-blue-700">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-blue-700">
                 {terpilihCustomer.kodeCustomer}
               </span>
               <span className="truncate font-semibold text-slate-900">
                 {terpilihCustomer.nama}
               </span>
             </div>
-            <div className="mt-0.5 text-xs text-slate-500">
+            <div className="mt-0.5 truncate text-xs text-slate-500">
               {terpilihCustomer.wilayah} · PIC:{" "}
               <span className="font-medium text-slate-700">
                 {terpilihCustomer.pic || "-"}
@@ -139,15 +139,15 @@ function PerusahaanSearchSelect({
           </div>
         ) : sumber === "SUPPLIER" && terpilihSupplier ? (
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-emerald-700">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-emerald-700">
                 SUPPLIER
               </span>
               <span className="truncate font-semibold text-slate-900">
                 {terpilihSupplier.namaPt}
               </span>
             </div>
-            <div className="mt-0.5 text-xs text-slate-500">
+            <div className="mt-0.5 truncate text-xs text-slate-500">
               PIC:{" "}
               <span className="font-medium text-slate-700">
                 {terpilihSupplier.pic || "-"}
@@ -159,7 +159,7 @@ function PerusahaanSearchSelect({
           </div>
         ) : value ? (
           <div className="min-w-0 flex-1">
-            <span className="truncate font-semibold text-slate-900">
+            <span className="block truncate font-semibold text-slate-900">
               {value}
             </span>
           </div>
@@ -466,8 +466,8 @@ function KatalogSearchSelect({
       >
         {terpilih ? (
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-700">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-700">
                 {terpilih.kode}
               </span>
               <span className="truncate font-medium text-slate-900">
@@ -1646,7 +1646,7 @@ export function FormPenawaranBaru({
                   <>
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
                       {/* Pilih Bahan Murni */}
-                      <div className="md:col-span-5">
+                      <div className="min-w-0 md:col-span-5">
                         <label className="mb-1 block text-xs font-semibold text-slate-700">
                           Pilih Bahan Murni <span className="text-red-500">*</span>
                         </label>
@@ -1818,7 +1818,7 @@ export function FormPenawaranBaru({
                     {/* Grid Utama: Pilihan Barang, Qty, (Markup jika Super Admin), CRN per Satuan, dan Switch Kemasan */}
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
                       {/* Pilihan Barang (Unified untuk Admin Penawaran, XOR Produk/Bahan untuk Super Admin) */}
-                      <div className={isLockedPricing ? "md:col-span-6" : "md:col-span-4"}>
+                      <div className={isLockedPricing ? "min-w-0 md:col-span-6" : "min-w-0 md:col-span-4"}>
                         <label className="mb-1 block text-xs font-semibold text-slate-700">
                           {isLockedPricing
                             ? "Pilih Barang"

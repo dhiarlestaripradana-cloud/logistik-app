@@ -31,7 +31,7 @@ export function renderSuratJalanHtml(d: PerjalananDetailDTO): string {
         <td class="xs">${esc(t.alamat)}</td>
         <td class="ttd-cell">
           <div class="ttd-space"></div>
-          <div class="xs c muted">Nama jelas, TTD &amp; Stempel Toko</div>
+          <div class="xs c muted">Nama jelas, TTD &amp; Stempel</div>
         </td>
       </tr>`
     )
@@ -134,7 +134,7 @@ export function renderSuratJalanHtml(d: PerjalananDetailDTO): string {
     <thead>
       <tr>
         <th style="width:28px">No</th>
-        <th style="width:170px">Customer Tujuan</th>
+        <th style="width:180px">Tujuan (Customer / Supplier)</th>
         <th>Alamat Pengiriman</th>
         <th class="ttd-cell">Diterima Oleh</th>
       </tr>

@@ -380,7 +380,8 @@ model Perjalanan {
 model TujuanPerjalanan {
   id           String     @id @default(uuid())
   perjalananId String     @map("perjalanan_id")
-  customerId   String     @map("customer_id")
+  customerId   String?    @map("customer_id")
+  supplierId   String?    @map("supplier_id")
   urutan       Int        @db.SmallInt
   uangSatpam   Decimal    @default(0) @map("uang_satpam") @db.Decimal(12, 2)
   uangGudang   Decimal    @default(0) @map("uang_gudang") @db.Decimal(12, 2)
@@ -388,11 +389,13 @@ model TujuanPerjalanan {
   catatan      String?    @db.Text
 
   perjalanan Perjalanan        @relation(fields: [perjalananId], references: [id], onDelete: Cascade)
-  customer   Customer          @relation(fields: [customerId], references: [id])
+  customer   Customer?         @relation(fields: [customerId], references: [id])
+  supplier   Supplier?         @relation(fields: [supplierId], references: [id], onDelete: Restrict)
   biaya      BiayaPerjalanan[]
 
   @@unique([perjalananId, urutan])
   @@index([perjalananId])
+  @@index([supplierId])
   @@map("tujuan_perjalanan")
 }
 
@@ -641,6 +644,7 @@ model Supplier {
 
   bahanMurni       BahanMurni[]
   riwayatHargaLama RiwayatHargaBahan[]
+  tujuanPerjalanan TujuanPerjalanan[]
 
   @@map("suppliers")
 }

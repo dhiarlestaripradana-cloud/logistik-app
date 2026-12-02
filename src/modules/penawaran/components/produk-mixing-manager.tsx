@@ -78,8 +78,8 @@ function BahanMurniCombobox({
       >
         {terpilih ? (
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
                 {terpilih.kodeBahanBersih}
               </span>
               <span className="truncate font-semibold text-slate-900">
@@ -592,7 +592,7 @@ export function ProdukMixingManager({
                       className="grid grid-cols-1 items-start gap-3 rounded-xl border border-slate-200 bg-white p-3 md:grid-cols-12"
                     >
                       {/* Pilihan Bahan Murni */}
-                      <div className="md:col-span-6">
+                      <div className="min-w-0 md:col-span-6">
                         <label className="mb-1 block text-[11px] font-semibold text-slate-600">
                           Bahan Murni #{index + 1}{" "}
                           <span className="text-red-500">*</span>

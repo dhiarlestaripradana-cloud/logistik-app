@@ -223,6 +223,7 @@ export async function servePdfResponse(opts: {
   filename: string;
   landscape?: boolean;
   permission?: PermissionKey;
+  superAdminOnly?: boolean;
   renderHtml: (
     ctx: ActiveAdminContext
   ) => Promise<PdfRenderResult> | PdfRenderResult;
@@ -233,6 +234,10 @@ export async function servePdfResponse(opts: {
     ctx = authRes.ctx;
   } catch {
     return new Response("Tidak berwenang.", { status: 401 });
+  }
+
+  if (opts.superAdminOnly && !ctx.isSuperAdmin) {
+    return new Response("Tidak berwenang.", { status: 403 });
   }
 
   try {

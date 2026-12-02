@@ -118,7 +118,7 @@ export function PenawaranFilterBar({
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
         {/* 1. Combobox Filter Customer */}
-        <div className="relative md:col-span-4">
+        <div className="relative min-w-0 md:col-span-4">
           <label className="mb-1 block text-xs font-semibold text-slate-700">
             Filter Customer
           </label>
@@ -128,14 +128,14 @@ export function PenawaranFilterBar({
               setBukaCustomer((v) => !v);
               setBukaBarang(false);
             }}
-            className="flex w-full items-center justify-between rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-left text-xs transition hover:border-slate-400"
+            className="flex w-full min-w-0 items-center justify-between rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-left text-xs transition hover:border-slate-400"
           >
-            <span className="flex items-center gap-2 truncate">
+            <span className="flex min-w-0 flex-1 items-center gap-2">
               <UserCheck size={15} className="shrink-0 text-slate-400" />
               {customer ? (
-                <span className="font-semibold text-slate-900">{customer}</span>
+                <span className="truncate font-semibold text-slate-900">{customer}</span>
               ) : (
-                <span className="text-slate-400">Semua Customer...</span>
+                <span className="truncate text-slate-400">Semua Customer...</span>
               )}
             </span>
             <Search size={14} className="ml-2 shrink-0 text-slate-400" />
@@ -204,7 +204,7 @@ export function PenawaranFilterBar({
         </div>
 
         {/* 2. Combobox Filter Barang (Produk Racikan / Bahan Murni) */}
-        <div className="relative md:col-span-4">
+        <div className="relative min-w-0 md:col-span-4">
           <label className="mb-1 block text-xs font-semibold text-slate-700">
             Filter Barang
           </label>
@@ -214,16 +214,16 @@ export function PenawaranFilterBar({
               setBukaBarang((v) => !v);
               setBukaCustomer(false);
             }}
-            className="flex w-full items-center justify-between rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-left text-xs transition hover:border-slate-400"
+            className="flex w-full min-w-0 items-center justify-between rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-left text-xs transition hover:border-slate-400"
           >
-            <span className="flex items-center gap-2 truncate">
+            <span className="flex min-w-0 flex-1 items-center gap-2">
               <PackageSearch size={15} className="shrink-0 text-slate-400" />
               {barangTerpilihLabel ? (
-                <span className="font-semibold text-slate-900">
+                <span className="truncate font-semibold text-slate-900">
                   {barangTerpilihLabel}
                 </span>
               ) : (
-                <span className="text-slate-400">
+                <span className="truncate text-slate-400">
                   Semua Barang (Produk &amp; Bahan Murni)...
                 </span>
               )}

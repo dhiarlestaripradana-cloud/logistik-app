@@ -28,7 +28,7 @@ export default async function AdminLayout({
         />
       </div>
 
-      <div className="flex-1 md:pl-64">
+      <div className="min-w-0 flex-1 md:pl-64">
         {/* Bar navigasi ringkas untuk layar kecil */}
         <div className="sticky top-0 z-30 flex items-center gap-3 overflow-x-auto border-b border-slate-200 bg-white px-4 py-3 md:hidden">
           {visibleNav.map((item) => (

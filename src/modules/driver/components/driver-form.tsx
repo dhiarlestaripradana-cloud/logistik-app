@@ -255,8 +255,8 @@ export function DriverForm({
               key={i}
               className="rounded-lg border border-slate-200 bg-slate-50/60 p-3"
             >
-              <div className="grid grid-cols-[1fr_130px_150px_36px] items-start gap-2">
-                <div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1fr)_130px_150px_36px] sm:items-start sm:gap-2">
+                <div className="min-w-0">
                   <Label htmlFor={`noSim-${i}`}>Nomor SIM *</Label>
                   <Input
                     id={`noSim-${i}`}
@@ -267,44 +267,48 @@ export function DriverForm({
                   />
                   <ErrMsg errors={errors} name={`sims.${i}.noSim`} />
                 </div>
-                <div>
-                  <Label htmlFor={`jenisSim-${i}`}>Jenis *</Label>
-                  <Select
-                    id={`jenisSim-${i}`}
-                    value={row.jenisSim}
-                    onChange={(e) => ubahSim(i, { jenisSim: e.target.value })}
-                    className={cn(errors[`sims.${i}.jenisSim`] && "border-red-400")}
+                <div className="grid grid-cols-2 gap-2 sm:contents">
+                  <div className="min-w-0">
+                    <Label htmlFor={`jenisSim-${i}`}>Jenis *</Label>
+                    <Select
+                      id={`jenisSim-${i}`}
+                      value={row.jenisSim}
+                      onChange={(e) => ubahSim(i, { jenisSim: e.target.value })}
+                      className={cn(errors[`sims.${i}.jenisSim`] && "border-red-400")}
+                    >
+                      <option value="">— Pilih —</option>
+                      {JENIS_SIM.map((s) => (
+                        <option key={s} value={s}>{s.replaceAll("_", " ")}</option>
+                      ))}
+                    </Select>
+                    <ErrMsg errors={errors} name={`sims.${i}.jenisSim`} />
+                  </div>
+                  <div className="min-w-0">
+                    <Label htmlFor={`masaSim-${i}`}>Berlaku s/d *</Label>
+                    <Input
+                      id={`masaSim-${i}`}
+                      type="date"
+                      value={row.masaBerlakuSim}
+                      onChange={(e) => ubahSim(i, { masaBerlakuSim: e.target.value })}
+                      className={cn(errors[`sims.${i}.masaBerlakuSim`] && "border-red-400")}
+                    />
+                    <ErrMsg errors={errors} name={`sims.${i}.masaBerlakuSim`} />
+                  </div>
+                </div>
+                <div className="flex justify-end sm:block">
+                  <button
+                    type="button"
+                    suppressHydrationWarning
+                    onClick={() =>
+                      setForm((f) => ({ ...f, sims: f.sims.filter((_, idx) => idx !== i) }))
+                    }
+                    className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-600 sm:mt-6"
+                    aria-label="Hapus baris SIM"
+                    title="Hapus SIM ini"
                   >
-                    <option value="">— Pilih —</option>
-                    {JENIS_SIM.map((s) => (
-                      <option key={s} value={s}>{s.replaceAll("_", " ")}</option>
-                    ))}
-                  </Select>
-                  <ErrMsg errors={errors} name={`sims.${i}.jenisSim`} />
+                    <Trash2 size={16} />
+                  </button>
                 </div>
-                <div>
-                  <Label htmlFor={`masaSim-${i}`}>Berlaku s/d *</Label>
-                  <Input
-                    id={`masaSim-${i}`}
-                    type="date"
-                    value={row.masaBerlakuSim}
-                    onChange={(e) => ubahSim(i, { masaBerlakuSim: e.target.value })}
-                    className={cn(errors[`sims.${i}.masaBerlakuSim`] && "border-red-400")}
-                  />
-                  <ErrMsg errors={errors} name={`sims.${i}.masaBerlakuSim`} />
-                </div>
-                <button
-                  type="button"
-                  suppressHydrationWarning
-                  onClick={() =>
-                    setForm((f) => ({ ...f, sims: f.sims.filter((_, idx) => idx !== i) }))
-                  }
-                  className="mt-6 flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-600"
-                  aria-label="Hapus baris SIM"
-                  title="Hapus SIM ini"
-                >
-                  <Trash2 size={16} />
-                </button>
               </div>
             </div>
           ))}

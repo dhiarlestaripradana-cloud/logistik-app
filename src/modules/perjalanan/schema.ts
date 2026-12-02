@@ -3,18 +3,54 @@ import { optionalId, optionalStr } from "@/lib/utils/zod";
 
 export const MAKS_TUJUAN = 100;
 
-// Satu baris tujuan pada repeater multi-drop.
-export const tujuanRowSchema = z.object({
-  customerId: z
-    .string()
-    .uuid({ message: "Customer wajib dipilih di setiap baris tujuan" }),
-  uangSatpam: z.coerce
-    .number({ invalid_type_error: "Uang satpam harus angka" })
-    .min(0, "Uang satpam tidak boleh negatif"),
-  uangGudang: z.coerce
-    .number({ invalid_type_error: "Uang gudang harus angka" })
-    .min(0, "Uang gudang tidak boleh negatif"),
-});
+const uuidRegex =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+// Satu baris tujuan pada repeater multi-drop (bisa Customer ATAU Supplier).
+export const tujuanRowSchema = z
+  .object({
+    customerId: z
+      .string()
+      .trim()
+      .optional()
+      .default(""),
+    supplierId: z
+      .string()
+      .trim()
+      .max(64, "ID supplier tidak valid")
+      .optional()
+      .default(""),
+    uangSatpam: z.coerce
+      .number({ invalid_type_error: "Uang satpam harus angka" })
+      .min(0, "Uang satpam tidak boleh negatif"),
+    uangGudang: z.coerce
+      .number({ invalid_type_error: "Uang gudang harus angka" })
+      .min(0, "Uang gudang harus angka dan tidak boleh negatif"),
+  })
+  .superRefine((row, ctx) => {
+    const hasCust = row.customerId.length > 0;
+    const hasSupp = row.supplierId.length > 0;
+    if (!hasCust && !hasSupp) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Tujuan (Customer atau Supplier) wajib dipilih di setiap baris",
+      });
+      return;
+    }
+    if (hasCust && hasSupp) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Satu baris tujuan hanya boleh memilih Customer atau Supplier",
+      });
+      return;
+    }
+    if (hasCust && !uuidRegex.test(row.customerId)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Customer tujuan tidak valid",
+      });
+    }
+  });
 
 export type TujuanRowInput = z.infer<typeof tujuanRowSchema>;
 
@@ -28,12 +64,12 @@ const tujuanField = z.preprocess((v) => {
   }
 }, z
   .array(tujuanRowSchema)
-  .min(1, "Minimal harus ada 1 customer tujuan")
+  .min(1, "Minimal harus ada 1 tujuan pengiriman")
   .max(MAKS_TUJUAN, `Maksimal ${MAKS_TUJUAN} titik drop per Surat Jalan`));
 
 export const suratJalanSchema = z
   .object({
-    id: optionalId, // terisi = edit DRAFT
+    id: optionalId, // terisi = edit DRAFT / DITUGASKAN
     cabangId: optionalId,
     kendaraanId: z.string().uuid({ message: "Armada wajib dipilih" }),
     driverId: z.string().uuid({ message: "Driver wajib dipilih" }),
@@ -48,17 +84,17 @@ export const suratJalanSchema = z
     catatan: optionalStr(1000),
     // Checkbox konfirmasi memakai armada PERLU_SERVIS untuk rute dekat.
     overrideServis: z.preprocess((v) => v === "1" || v === "on", z.boolean()),
-    // intent TIDAK lagi dibaca dari FormData (bug React 19: name/value tombol
-    // submit tak ter-serialize pada function action) — kini argumen bind server action.
     tujuan: tujuanField,
   })
   .superRefine((val, ctx) => {
-    const ids = val.tujuan.map((t) => t.customerId);
-    if (new Set(ids).size !== ids.length) {
+    const keys = val.tujuan.map((t) =>
+      t.supplierId ? `SUPP:${t.supplierId}` : `CUST:${t.customerId}`
+    );
+    if (new Set(keys).size !== keys.length) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["tujuan"],
-        message: "Customer yang sama muncul lebih dari satu kali di daftar tujuan",
+        message: "Tujuan yang sama muncul lebih dari satu kali di daftar tujuan",
       });
     }
   });

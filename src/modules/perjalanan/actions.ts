@@ -102,12 +102,25 @@ async function simpanSuratJalan(
   try {
     await prisma.$transaction(
       async (tx) => {
-        // Validasi keberadaan customer tujuan (aktif)
-        const customerCount = await tx.customer.count({
-          where: { id: { in: d.tujuan.map((t) => t.customerId) }, isActive: true },
-        });
-        if (customerCount !== d.tujuan.length)
-          throw new TripError("Ada customer tujuan yang tidak valid / nonaktif.");
+        // Validasi keberadaan tujuan (Customer aktif ATAU Master Supplier valid)
+        const custIds = d.tujuan.map((t) => t.customerId).filter(Boolean);
+        const suppIds = d.tujuan.map((t) => t.supplierId).filter(Boolean);
+
+        if (custIds.length > 0) {
+          const customerCount = await tx.customer.count({
+            where: { id: { in: custIds }, isActive: true },
+          });
+          if (customerCount !== custIds.length)
+            throw new TripError("Ada customer tujuan yang tidak valid / nonaktif.");
+        }
+
+        if (suppIds.length > 0) {
+          const supplierCount = await tx.supplier.count({
+            where: { id: { in: suppIds } },
+          });
+          if (supplierCount !== suppIds.length)
+            throw new TripError("Ada supplier tujuan yang tidak ditemukan di Master Supplier.");
+        }
 
         const terbit = intent === "terbitkan";
         let kendaraan;
@@ -128,7 +141,8 @@ async function simpanSuratJalan(
         }
 
         const tujuanRows = d.tujuan.map((t, i) => ({
-          customerId: t.customerId,
+          customerId: t.supplierId ? null : t.customerId || null,
+          supplierId: t.supplierId ? t.supplierId : null,
           urutan: i + 1,
           uangSatpam: toMoney(t.uangSatpam),
           uangGudang: toMoney(t.uangGudang),

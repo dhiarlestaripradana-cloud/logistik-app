@@ -173,13 +173,23 @@ export async function getDetailVerifikasi(
       cabang: { select: { nama: true } },
       driver: { select: { nama: true } },
       kendaraan: true,
-      tujuan: { include: { customer: true }, orderBy: { urutan: "asc" } },
+      tujuan: {
+        include: { customer: true, supplier: true },
+        orderBy: { urutan: "asc" },
+      },
       laporan: { include: { biaya: { orderBy: { createdAt: "asc" } } } },
     },
   });
   if (!p || !p.laporan || p.kmAkhir === null) return null;
 
-  const tujuanMap = new Map(p.tujuan.map((t) => [t.id, t.customer.nama]));
+  const formatNamaTujuan = (t: {
+    customer: { nama: string } | null;
+    supplier: { namaPt: string } | null;
+  }) =>
+    t.customer?.nama ??
+    (t.supplier ? `[Supplier] ${t.supplier.namaPt}` : "(Tanpa Tujuan)");
+
+  const tujuanMap = new Map(p.tujuan.map((t) => [t.id, formatNamaTujuan(t)]));
   const biaya: BiayaRowDTO[] = p.laporan.biaya.map((b) => ({
     id: b.id,
     kategori: b.kategori,
@@ -235,7 +245,7 @@ export async function getDetailVerifikasi(
     tujuan: p.tujuan.map((t) => ({
       id: t.id,
       urutan: t.urutan,
-      nama: t.customer.nama,
+      nama: formatNamaTujuan(t),
       uangSatpam: toMoney(t.uangSatpam),
       uangGudang: toMoney(t.uangGudang),
       statusDrop: t.statusDrop,

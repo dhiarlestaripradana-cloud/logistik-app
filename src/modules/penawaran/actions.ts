@@ -1051,6 +1051,7 @@ export async function deleteSupplier(id: string): Promise<CrudResult> {
           select: {
             bahanMurni: true,
             riwayatHargaLama: true,
+            tujuanPerjalanan: true,
           },
         },
       },
@@ -1062,10 +1063,11 @@ export async function deleteSupplier(id: string): Promise<CrudResult> {
 
     if (
       existing._count.bahanMurni > 0 ||
-      existing._count.riwayatHargaLama > 0
+      existing._count.riwayatHargaLama > 0 ||
+      existing._count.tujuanPerjalanan > 0
     ) {
       return {
-        error: `Supplier "${existing.namaPt}" tidak dapat dihapus karena masih tertaut pada ${existing._count.bahanMurni} Bahan Murni dan ${existing._count.riwayatHargaLama} catatan Riwayat Harga (Price Ledger).`,
+        error: `Supplier "${existing.namaPt}" tidak dapat dihapus karena masih tertaut pada ${existing._count.bahanMurni} Bahan Murni, ${existing._count.riwayatHargaLama} Riwayat Harga, atau ${existing._count.tujuanPerjalanan} tujuan Surat Jalan.`,
       };
     }
 

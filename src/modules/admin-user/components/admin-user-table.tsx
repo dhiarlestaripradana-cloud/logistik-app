@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Pencil, Plus } from "lucide-react";
+import { Pencil, Plus, Printer } from "lucide-react";
 import { DataTable } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -138,14 +138,23 @@ export function AdminUserTable({
           Buat berbagai peran admin (mis. <b>Admin Solo</b>, <b>Admin Surat Penawaran</b>,
           dll.) lengkap dengan biodata, NIK KTP, cakupan cabang, dan centang tools sesuai kebutuhan.
         </p>
-        <Button
-          onClick={() => {
-            setEditing(null);
-            setOpen(true);
-          }}
-        >
-          <Plus size={16} /> Tambah Admin
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            variant="outline"
+            onClick={() => window.open("/api/pdf/master-admin", "_blank")}
+            className="flex items-center gap-2"
+          >
+            <Printer size={16} /> Cetak PDF Admin
+          </Button>
+          <Button
+            onClick={() => {
+              setEditing(null);
+              setOpen(true);
+            }}
+          >
+            <Plus size={16} /> Tambah Admin
+          </Button>
+        </div>
       </div>
 
       <DataTable
