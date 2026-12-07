@@ -16,6 +16,7 @@ import {
   formatDateInputWIB,
   formatRupiah,
   parseDateOnlyUTC,
+  todayDateWIB,
 } from "@/lib/utils/date";
 import { ambilSaldoTerakhirTx, catatMutasiKasTx, KasError } from "@/modules/kas/ledger";
 import { hitungRekonsiliasiTrip } from "./queries";
@@ -185,11 +186,13 @@ export async function setujuiSettlement(
           );
         }
 
-        // Gunakan tanggal Surat Jalan (tanggalBerangkat) agar pencatatan Buku Kas
-        // sejajar dengan tanggal operasional Surat Jalan meski verifikasi dilakukan keesokan harinya.
+        // Split tanggal sesuai alur kasir fisik:
+        // - e1 (Uang Jalan + Drop KELUAR) → tanggal Surat Jalan (saat uang keluar dari laci kasir).
+        // - e2 (Pengembalian Sisa MASUK / Reimburse KELUAR) → tanggal Verifikasi (saat driver setor sisa & nota).
         const tglSuratJalan = parseDateOnlyUTC(
           formatDateInputWIB(trip.tanggalBerangkat)
         );
+        const tglVerifikasi = todayDateWIB();
 
         // 4. Catat e1 (Kasbon Keluar) HANYA JIKA ada uang tunai yang dibawa (> 0)
         if (rekon.totalTunaiDibawa > 0) {
@@ -207,11 +210,11 @@ export async function setujuiSettlement(
           });
         }
 
-        // 5. Catat e2 (Selisih: Pengembalian Sisa Kasbon atau Reimburse Kekurangan)
+        // 5. Catat e2 (Selisih: Pengembalian Sisa Kasbon atau Reimburse Kekurangan) → tanggal Verifikasi
         if (rekon.selisih > 0) {
           await catatMutasiKasTx(tx, {
             cabangId: tripCabangId,
-            tanggal: tglSuratJalan,
+            tanggal: tglVerifikasi,
             tipe: "MASUK",
             kategori: "SETTLEMENT_TRIP",
             nominal: rekon.selisih,
@@ -225,7 +228,7 @@ export async function setujuiSettlement(
           const nominalReimburse = Math.abs(rekon.selisih);
           await catatMutasiKasTx(tx, {
             cabangId: tripCabangId,
-            tanggal: tglSuratJalan,
+            tanggal: tglVerifikasi,
             tipe: "KELUAR",
             kategori: "SETTLEMENT_TRIP",
             nominal: nominalReimburse,
