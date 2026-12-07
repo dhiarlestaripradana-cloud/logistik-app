@@ -87,36 +87,68 @@ export function hitungRekapBukuKas(
 //  QUERIES
 // =====================================================================
 export async function getArusKasList(filter?: FilterKas): Promise<ArusKasDTO[]> {
-  const rows = await prisma.arusKas.findMany({
-    where: {
-      ...rentangTanggal(filter),
-      nominal: { gt: 0 },
-    },
-    include: {
-      cabang: { select: { nama: true } },
-      pembuat: { select: { nama: true } },
-      operasional: { select: { id: true } },
-      perjalanan: { select: { nomorSj: true } },
-    },
-    orderBy: ORDER_KAS_TERBARU,
+  const dariDate = filter?.dari ? parseDateOnlyUTC(filter.dari) : null;
+
+  const [aggSebelum, rawRows] = await Promise.all([
+    dariDate
+      ? prisma.arusKas.groupBy({
+          by: ["tipe"],
+          where: {
+            ...(filter?.cabangId ? { cabangId: filter.cabangId } : {}),
+            tanggal: { lt: dariDate },
+            nominal: { gt: 0 },
+          },
+          _sum: { nominal: true },
+        })
+      : Promise.resolve([]),
+    prisma.arusKas.findMany({
+      where: {
+        ...rentangTanggal(filter),
+        nominal: { gt: 0 },
+      },
+      include: {
+        cabang: { select: { nama: true } },
+        pembuat: { select: { nama: true } },
+        operasional: { select: { id: true } },
+        perjalanan: { select: { nomorSj: true } },
+      },
+      orderBy: [{ tanggal: "asc" }, { createdAt: "asc" }, { nomorRef: "asc" }],
+    }),
+  ]);
+
+  let masukSebelum = 0;
+  let keluarSebelum = 0;
+  for (const g of aggSebelum) {
+    const val = Number(g._sum.nominal ?? 0);
+    if (g.tipe === "MASUK") masukSebelum += val;
+    else keluarSebelum += val;
+  }
+
+  let running = toMoney(masukSebelum - keluarSebelum);
+  const chronological: ArusKasDTO[] = rawRows.map((r) => {
+    const nom = Number(r.nominal);
+    running = toMoney(r.tipe === "MASUK" ? running + nom : running - nom);
+    return {
+      id: r.id,
+      nomorRef: r.nomorRef,
+      cabangId: r.cabangId,
+      cabangNama: r.cabang?.nama ?? "Bekasi",
+      tanggal: formatTanggalID(r.tanggal),
+      tipe: r.tipe,
+      kategori: r.kategori,
+      nominal: nom,
+      keterangan: r.keterangan,
+      pemberi: r.pemberi ?? "—",
+      penerima: r.penerima ?? "—",
+      saldoSesudah: running,
+      dibuatOleh: r.pembuat.nama,
+      sumber: r.operasional ? "OPERASIONAL" : r.perjalanan ? "TRIP" : "MANUAL",
+    };
   });
 
-  return rows.map((r) => ({
-    id: r.id,
-    nomorRef: r.nomorRef,
-    cabangId: r.cabangId,
-    cabangNama: r.cabang?.nama ?? "Bekasi",
-    tanggal: formatTanggalID(r.tanggal),
-    tipe: r.tipe,
-    kategori: r.kategori,
-    nominal: Number(r.nominal),
-    keterangan: r.keterangan,
-    pemberi: r.pemberi ?? "—",
-    penerima: r.penerima ?? "—",
-    saldoSesudah: Number(r.saldoSesudah),
-    dibuatOleh: r.pembuat.nama,
-    sumber: r.operasional ? "OPERASIONAL" : r.perjalanan ? "TRIP" : "MANUAL",
-  }));
+  // Tampilkan tanggal terbaru di baris paling atas, namun saldo berjalan tetap 100%
+  // sinkron secara kronologis dengan PDF Buku Kas (aman untuk settlement backdate).
+  return chronological.reverse();
 }
 
 export type SaldoPerCabangDTO = {

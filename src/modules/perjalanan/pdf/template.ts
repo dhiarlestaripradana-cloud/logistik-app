@@ -44,61 +44,61 @@ export function renderSuratJalanHtml(d: PerjalananDetailDTO): string {
 <title>Surat Jalan ${esc(d.nomorSj)}</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #111; padding: 24px 28px; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 12.5px; color: #0f172a; padding: 24px 28px; line-height: 1.4; }
   .b { font-weight: bold; }
   .c { text-align: center; }
-  .xs { font-size: 9.5px; }
-  .muted { color: #555; }
+  .xs { font-size: 11px; }
+  .muted { color: #334155; }
 
   /* ---- Kop ---- */
   .kop { display: flex; justify-content: space-between; align-items: flex-start;
          border-bottom: 3px double #111; padding-bottom: 10px; }
-  .kop h1 { font-size: 15px; letter-spacing: 0.5px; }
-  .kop .sub { font-size: 9.5px; color: #444; margin-top: 3px; line-height: 1.5; }
+  .kop h1 { font-size: 17px; letter-spacing: 0.5px; }
+  .kop .sub { font-size: 11px; color: #334155; margin-top: 3px; line-height: 1.5; max-width: 390px; }
   .doc-title { text-align: right; }
-  .doc-title h2 { font-size: 17px; letter-spacing: 2px; }
-  .doc-title .nomor { font-family: 'Courier New', monospace; font-size: 12px; margin-top: 4px; }
+  .doc-title h2 { font-size: 18px; letter-spacing: 2px; }
+  .doc-title .nomor { font-family: Consolas, 'Courier New', monospace; font-weight: 700; font-size: 13.5px; margin-top: 4px; }
   .badge-status { display: inline-block; margin-top: 5px; padding: 2px 10px; border: 1px solid #111;
-                  border-radius: 10px; font-size: 9px; letter-spacing: 1px; }
+                  border-radius: 10px; font-size: 10px; font-weight: bold; letter-spacing: 1px; }
 
   /* ---- Info grid ---- */
   .info { display: flex; gap: 24px; margin: 14px 0; }
   .info table { border-collapse: collapse; }
-  .info td { padding: 2.5px 0; vertical-align: top; }
-  .info td.k { color: #555; width: 118px; }
+  .info td { padding: 3px 0; vertical-align: top; }
+  .info td.k { color: #334155; width: 128px; }
   .info td.sep { width: 12px; }
 
   /* ---- Tabel tujuan ---- */
   table.tujuan { width: 100%; border-collapse: collapse; margin-top: 6px; }
-  table.tujuan th, table.tujuan td { border: 1px solid #333; padding: 6px 7px; vertical-align: top; }
-  table.tujuan th { background: #efefef; font-size: 10px; letter-spacing: 0.4px; }
+  table.tujuan th, table.tujuan td { border: 1px solid #333; padding: 7px 8px; vertical-align: top; }
+  table.tujuan th { background: #efefef; font-size: 11px; letter-spacing: 0.4px; }
   table.tujuan { page-break-inside: auto; }
   table.tujuan tr { page-break-inside: avoid; }
-  .ttd-cell { width: 150px; }
+  .ttd-cell { width: 155px; }
   .ttd-space { height: 52px; }
 
   /* ---- Rincian uang per drop di tabel tujuan ---- */
-  .drop-uang { margin-top: 2px; color: #1d4ed8; }
+  .drop-uang { margin-top: 3px; color: #1d4ed8; font-weight: 600; }
 
   /* ---- Kotak ringkasan keuangan ---- */
-  .uang { margin-top: 12px; border: 1.5px solid #111; padding: 8px 12px; width: 340px; }
-  .uang .lbl { font-size: 9.5px; color: #444; letter-spacing: 0.4px; margin-bottom: 4px; }
-  .uang-rinci { border-collapse: collapse; width: 100%; font-size: 10.5px; }
-  .uang-rinci td { padding: 2px 0; vertical-align: bottom; }
+  .uang { margin-top: 12px; border: 1.5px solid #111; padding: 9px 13px; width: 375px; }
+  .uang .lbl { font-size: 10.5px; font-weight: bold; color: #334155; letter-spacing: 0.4px; margin-bottom: 4px; }
+  .uang-rinci { border-collapse: collapse; width: 100%; font-size: 12px; }
+  .uang-rinci td { padding: 2.5px 0; vertical-align: bottom; }
   .uang-rinci td.sep { width: 10px; text-align: center; }
   .uang-rinci td.num { text-align: right; font-variant-numeric: tabular-nums; }
   .uang-rinci tr.garis-jumlah td { border-bottom: 1.2px solid #111; padding-bottom: 1px; }
   .uang-rinci tr.total td { padding-top: 4px; }
-  .uang-rinci .total-val { font-size: 14px; }
+  .uang-rinci .total-val { font-size: 15.5px; }
 
-  .catatan { margin-top: 10px; font-size: 10px; }
+  .catatan { margin-top: 10px; font-size: 11.5px; }
 
   /* ---- TTD bawah ---- */
   .ttd-bawah { display: flex; justify-content: space-between; margin-top: 26px; page-break-inside: avoid; }
-  .ttd-box { width: 200px; text-align: center; }
+  .ttd-box { width: 210px; text-align: center; }
   .ttd-box .garis { margin-top: 58px; border-top: 1px solid #111; padding-top: 4px; }
 
-  .footer { margin-top: 18px; font-size: 8.5px; color: #777; border-top: 1px solid #ccc; padding-top: 5px; }
+  .footer { margin-top: 18px; font-size: 10px; color: #475569; border-top: 1px solid #ccc; padding-top: 5px; }
 
   @media print { body { padding: 0; } }
 </style>

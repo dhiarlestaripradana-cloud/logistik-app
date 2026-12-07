@@ -12,7 +12,11 @@ import {
 } from "@/lib/auth-guard";
 import type { ActionState } from "@/lib/action-state";
 import { statusArmadaBerdasarkanServis } from "@/lib/utils/armada";
-import { formatRupiah, todayDateWIB } from "@/lib/utils/date";
+import {
+  formatDateInputWIB,
+  formatRupiah,
+  parseDateOnlyUTC,
+} from "@/lib/utils/date";
 import { ambilSaldoTerakhirTx, catatMutasiKasTx, KasError } from "@/modules/kas/ledger";
 import { hitungRekonsiliasiTrip } from "./queries";
 
@@ -181,13 +185,17 @@ export async function setujuiSettlement(
           );
         }
 
-        const tglHariIni = todayDateWIB();
+        // Gunakan tanggal Surat Jalan (tanggalBerangkat) agar pencatatan Buku Kas
+        // sejajar dengan tanggal operasional Surat Jalan meski verifikasi dilakukan keesokan harinya.
+        const tglSuratJalan = parseDateOnlyUTC(
+          formatDateInputWIB(trip.tanggalBerangkat)
+        );
 
         // 4. Catat e1 (Kasbon Keluar) HANYA JIKA ada uang tunai yang dibawa (> 0)
         if (rekon.totalTunaiDibawa > 0) {
           await catatMutasiKasTx(tx, {
             cabangId: tripCabangId,
-            tanggal: tglHariIni,
+            tanggal: tglSuratJalan,
             tipe: "KELUAR",
             kategori: "SETTLEMENT_TRIP",
             nominal: rekon.totalTunaiDibawa,
@@ -203,7 +211,7 @@ export async function setujuiSettlement(
         if (rekon.selisih > 0) {
           await catatMutasiKasTx(tx, {
             cabangId: tripCabangId,
-            tanggal: tglHariIni,
+            tanggal: tglSuratJalan,
             tipe: "MASUK",
             kategori: "SETTLEMENT_TRIP",
             nominal: rekon.selisih,
@@ -217,7 +225,7 @@ export async function setujuiSettlement(
           const nominalReimburse = Math.abs(rekon.selisih);
           await catatMutasiKasTx(tx, {
             cabangId: tripCabangId,
-            tanggal: tglHariIni,
+            tanggal: tglSuratJalan,
             tipe: "KELUAR",
             kategori: "SETTLEMENT_TRIP",
             nominal: nominalReimburse,
@@ -282,7 +290,7 @@ export async function setujuiSettlement(
           await tx.servisKendaraan.create({
             data: {
               kendaraanId: kendaraan.id,
-              tanggal: tglHariIni,
+              tanggal: tglSuratJalan,
               jenis: "DARURAT_LAPANGAN",
               kmSaatServis: trip.kmAkhir,
               biaya: b.nominal,

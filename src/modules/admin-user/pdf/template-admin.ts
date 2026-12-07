@@ -66,37 +66,38 @@ export function renderLaporanAdminHtml(admins: AdminUserDTO[]): string {
 <title>Data Master Admin</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #111; padding: 20px 24px; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 12.5px; color: #0f172a; padding: 20px 24px; line-height: 1.4; }
   .b { font-weight: bold; }
   .c { text-align: center; }
-  .mono { font-family: 'Courier New', monospace; font-size: 8.5px; }
-  .sub-cell { font-size: 8px; color: #555; margin-top: 2px; line-height: 1.35; }
-  .role-tag { display: inline-block; margin-top: 3px; padding: 1.5px 5px; border-radius: 3px; background: #f1f5f9; color: #334155; font-size: 8px; font-weight: bold; }
+  .mono { font-family: Consolas, 'Courier New', monospace; font-size: 11.5px; font-weight: 600; }
+  .sub-cell { font-size: 10.5px; color: #334155; margin-top: 2.5px; line-height: 1.38; }
+  .role-tag { display: inline-block; margin-top: 3px; padding: 2px 6px; border-radius: 4px; background: #e2e8f0; color: #1e293b; font-size: 10px; font-weight: bold; }
 
-  .hijau { color: #16a34a; font-weight: bold; background: #f0fdf4; }
-  .abu { color: #64748b; font-weight: bold; background: #f1f5f9; }
+  .hijau { color: #15803d; font-weight: bold; background: #f0fdf4; }
+  .abu { color: #475569; font-weight: bold; background: #f1f5f9; }
   .biru { color: #1d4ed8; font-weight: bold; background: #eff6ff; }
-  .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 8px; }
+  .badge { display: inline-block; padding: 3px 7px; border-radius: 4px; font-size: 10.5px; }
 
-  .kop { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px double #111; padding-bottom: 9px; margin-bottom: 18px; }
-  .kop-kiri { display: flex; align-items: center; gap: 10px; }
-  .kop-logo { width: 46px; height: 46px; object-fit: contain; flex-shrink: 0; }
-  .kop h1 { font-size: 14px; }
-  .kop .sub { font-size: 9px; color: #444; margin-top: 3px; line-height: 1.5; max-width: 360px; }
+  .kop { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px double #111; padding-bottom: 10px; margin-bottom: 16px; }
+  .kop-kiri { display: flex; align-items: center; gap: 12px; }
+  .kop-logo { width: 50px; height: 50px; object-fit: contain; flex-shrink: 0; }
+  .kop h1 { font-size: 17px; }
+  .kop .sub { font-size: 11px; color: #334155; margin-top: 3px; line-height: 1.45; max-width: 480px; }
   .doc-title { text-align: right; }
-  .doc-title h2 { font-size: 15px; letter-spacing: 1px; }
-  .doc-title .meta { font-size: 10px; margin-top: 3px; }
+  .doc-title h2 { font-size: 18px; letter-spacing: 1px; }
+  .doc-title .meta { font-size: 11.5px; margin-top: 3px; }
 
   table.grid { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
-  table.grid th, table.grid td { border: 1px solid #cbd5e1; padding: 5px 6px; vertical-align: middle; word-break: break-word; }
-  table.grid thead th { background: #e2e8f0; font-size: 8px; text-align: center; color: #334155; text-transform: uppercase; }
+  table.grid th, table.grid td { border: 1px solid #94a3b8; padding: 7px 8px; vertical-align: middle; word-break: break-word; }
+  table.grid thead th { background: #e2e8f0; font-size: 10.5px; text-align: center; color: #0f172a; text-transform: uppercase; }
   table.grid tr { page-break-inside: avoid; }
   table.grid tr:nth-child(even) { background: #f8fafc; }
 
-  .chip-wrap { display: flex; flex-wrap: wrap; gap: 3px; }
-  .chip { display: inline-block; padding: 1.5px 5px; border-radius: 3px; background: #e2e8f0; color: #1e293b; font-size: 7.5px; font-weight: bold; }
+  .chip-wrap { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { display: inline-block; padding: 2px 6px; border-radius: 4px; background: #e2e8f0; color: #0f172a; font-size: 10px; font-weight: bold; }
 
-  .footer { margin-top: 18px; font-size: 8.5px; color: #777; border-top: 1px solid #ccc; padding-top: 5px; display: flex; justify-content: space-between; }
+  .footer { margin-top: 16px; font-size: 10.5px; color: #475569; border-top: 1px solid #94a3b8; padding-top: 6px; display: flex; justify-content: space-between; }
+  @media print { body { padding: 0; } }
 </style>
 </head>
 <body>

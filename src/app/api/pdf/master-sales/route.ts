@@ -13,6 +13,7 @@ export async function GET() {
       dari: tgl,
       sampai: tgl,
     }),
+    landscape: true,
     superAdminOnly: true,
     renderHtml: async () => {
       const salesList = await getSalesList();

@@ -123,21 +123,22 @@ export async function GET(req: Request) {
 <style>
   @page { size: A4 landscape; margin: 10mm; }
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #0f172a; padding: 12px 16px; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; color: #0f172a; padding: 12px 16px; line-height: 1.4; }
   .b { font-weight: 700; }
   .c { text-align: center; }
-  .mono { font-family: 'Courier New', monospace; }
-  .sub { font-size: 8px; color: #475569; margin-top: 2px; }
+  .mono { font-family: Consolas, 'Courier New', monospace; font-weight: 600; }
+  .sub { font-size: 10.5px; color: #334155; margin-top: 2.5px; line-height: 1.35; }
   .kop { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px double #0f172a; padding-bottom: 8px; margin-bottom: 12px; }
   .kop-kiri { display: flex; align-items: center; gap: 10px; }
-  .kop-logo { width: 42px; height: 42px; object-fit: contain; }
-  .kop h1 { font-size: 14px; }
+  .kop-logo { width: 46px; height: 46px; object-fit: contain; }
+  .kop h1 { font-size: 17px; }
   .doc-title { text-align: right; }
-  .doc-title h2 { font-size: 14px; letter-spacing: 0.6px; }
+  .doc-title h2 { font-size: 17px; letter-spacing: 0.6px; }
   table { width: 100%; border-collapse: collapse; }
-  th, td { border: 1px solid #cbd5e1; padding: 5px 6px; vertical-align: top; }
-  thead th { background: #0f172a; color: #fff; font-size: 8px; text-transform: uppercase; text-align: center; }
+  th, td { border: 1px solid #94a3b8; padding: 6px 7px; vertical-align: top; }
+  thead th { background: #0f172a; color: #fff; font-size: 10.5px; text-transform: uppercase; text-align: center; }
   tbody tr:nth-child(even) { background: #f8fafc; }
+  @media print { body { padding: 0; } }
 </style>
 </head>
 <body>

@@ -15,6 +15,7 @@ export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   return servePdfResponse({
     filename: "manifest-aktif.pdf",
+    landscape: true,
     permission: "perjalanan",
     renderHtml: async (ctx) => {
       const cabangId = resolveCabangScope(ctx, sp.get("cabangId"));

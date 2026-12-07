@@ -132,14 +132,14 @@ export async function GET(req: Request) {
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
     font-family: 'Segoe UI', Arial, Helvetica, sans-serif;
-    font-size: 11px;
-    color: #1e293b;
+    font-size: 12.5px;
+    color: #0f172a;
     line-height: 1.45;
   }
   .b { font-weight: 700; }
   .c { text-align: center; }
   .r { text-align: right; }
-  .mono { font-family: 'Courier New', monospace; }
+  .mono { font-family: Consolas, 'Courier New', monospace; font-weight: 600; }
   .num { font-variant-numeric: tabular-nums; }
   .incl { color: #047857; }
 
@@ -152,29 +152,29 @@ export async function GET(req: Request) {
     margin-bottom: 14px;
   }
   .kop h1 {
-    font-size: 16px;
+    font-size: 18px;
     font-weight: 800;
     color: #0f172a;
     text-transform: uppercase;
   }
   .kop .alamat {
-    font-size: 9.5px;
-    color: #475569;
+    font-size: 11px;
+    color: #334155;
     margin-top: 4px;
-    max-width: 360px;
+    max-width: 370px;
   }
   .doc-title {
     text-align: right;
   }
   .doc-title h2 {
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 800;
     letter-spacing: 1px;
     color: #0f172a;
   }
   .doc-title .sub {
-    font-size: 9.5px;
-    color: #475569;
+    font-size: 11px;
+    color: #334155;
     margin-top: 3px;
   }
 
@@ -185,13 +185,13 @@ export async function GET(req: Request) {
   }
   table.katalog th,
   table.katalog td {
-    border: 1px solid #cbd5e1;
-    padding: 6.5px 8px;
+    border: 1px solid #94a3b8;
+    padding: 7.5px 9px;
   }
   table.katalog th {
     background: #0f172a;
     color: #ffffff;
-    font-size: 9.5px;
+    font-size: 11px;
     text-transform: uppercase;
     letter-spacing: 0.4px;
   }
@@ -204,12 +204,12 @@ export async function GET(req: Request) {
 
   .footer-note {
     margin-top: 14px;
-    padding: 8px 12px;
-    border: 1px solid #cbd5e1;
+    padding: 9px 13px;
+    border: 1px solid #94a3b8;
     border-radius: 6px;
     background: #f8fafc;
-    font-size: 9.5px;
-    color: #334155;
+    font-size: 11px;
+    color: #1e293b;
   }
 </style>
 </head>

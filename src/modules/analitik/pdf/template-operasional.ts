@@ -101,46 +101,47 @@ export function renderLaporanOperasionalHtml(d: LaporanOperasionalDTO): string {
 <title>Laporan Operasional — ${esc(d.modeLabel)}</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 10px; color: #111; padding: 22px 26px; }
-  .b { font-weight: bold; } .c { text-align: center; } .muted { color: #666; }
-  .mono { font-family: 'Courier New', monospace; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; color: #0f172a; padding: 18px 22px; line-height: 1.4; }
+  .b { font-weight: bold; } .c { text-align: center; } .muted { color: #475569; }
+  .mono { font-family: Consolas, 'Courier New', monospace; font-weight: 600; }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
   .kop { display: flex; justify-content: space-between; align-items: flex-start;
-         border-bottom: 3px double #111; padding-bottom: 9px; }
-  .kop h1 { font-size: 14px; }
-  .kop .sub { font-size: 9px; color: #444; margin-top: 3px; line-height: 1.5; }
+         border-bottom: 3px double #111; padding-bottom: 10px; }
+  .kop h1 { font-size: 17px; }
+  .kop .sub { font-size: 11px; color: #334155; margin-top: 3px; line-height: 1.5; max-width: 460px; }
   .doc-title { text-align: right; }
-  .doc-title h2 { font-size: 15px; letter-spacing: 1px; }
-  .doc-title .meta { font-size: 10px; margin-top: 3px; }
-  .doc-title .mode { display: inline-block; margin-top: 4px; padding: 2px 10px;
-                      background: #065f46; color: #fff; border-radius: 10px; font-size: 9px; }
+  .doc-title h2 { font-size: 18px; letter-spacing: 1px; }
+  .doc-title .meta { font-size: 11.5px; margin-top: 3px; }
+  .doc-title .mode { display: inline-block; margin-top: 4px; padding: 3px 11px;
+                      background: #065f46; color: #fff; border-radius: 10px; font-size: 10.5px; font-weight: bold; }
 
-  h3.judul-tabel { margin: 16px 0 6px; font-size: 11px; letter-spacing: 0.4px;
-                   color: #065f46; border-left: 4px solid #059669; padding-left: 7px; page-break-before: auto; }
+  h3.judul-tabel { margin: 16px 0 7px; font-size: 13px; letter-spacing: 0.4px;
+                   color: #065f46; border-left: 4px solid #059669; padding-left: 8px; page-break-before: auto; }
   
   .page-break-before { page-break-before: always; margin-top: 20px; }
 
   table.grid { width: 100%; border-collapse: collapse; }
-  table.grid th, table.grid td { border: 1px solid #333; padding: 5px 6px; vertical-align: middle; }
+  table.grid th, table.grid td { border: 1px solid #333; padding: 6px 7px; vertical-align: middle; }
   table.grid td { vertical-align: top; }
   
-  .ket { font-weight: normal; font-size: 7.5px; color: #374151;
-         line-height: 1.35; margin-top: 3px; text-align: left;
+  .ket { font-weight: normal; font-size: 10px; color: #1e293b;
+         line-height: 1.4; margin-top: 3px; text-align: left;
          white-space: normal; word-break: break-word; }
 
   table.grid thead { display: table-header-group; }
   table.grid tfoot { display: table-row-group; }
-  table.grid thead th { background: #059669; color: #fff; font-size: 9px;
+  table.grid thead th { background: #059669; color: #fff; font-size: 10.5px;
                         letter-spacing: 0.3px; text-align: center; }
   table.grid tbody tr:nth-child(even) td { background: #f0fdf4; }
   table.grid tr { page-break-inside: avoid; }
-  tr.total td { background: #d1fae5 !important; font-weight: bold; border-top: 2px solid #059669; }
+  tr.total td { background: #d1fae5 !important; font-weight: bold; border-top: 2px solid #059669; font-size: 12px; }
 
-  .footer { margin-top: 16px; font-size: 8.5px; color: #777; border-top: 1px solid #ccc; padding-top: 5px; }
+  .footer { margin-top: 16px; font-size: 10px; color: #475569; border-top: 1px solid #ccc; padding-top: 6px; }
   .ttd { display: flex; justify-content: flex-end; gap: 60px; margin-top: 26px; page-break-inside: avoid; }
-  .ttd-box { width: 190px; text-align: center; font-size: 10px; }
-  .ttd-box .garis { margin-top: 52px; border-top: 1px solid #111; padding-top: 4px; }
+  .ttd-box { width: 210px; text-align: center; font-size: 11.5px; }
+  .ttd-box .garis { margin-top: 54px; border-top: 1px solid #111; padding-top: 5px; }
+  @media print { body { padding: 0; } }
 </style>
 </head>
 <body>
@@ -160,17 +161,17 @@ export function renderLaporanOperasionalHtml(d: LaporanOperasionalDTO): string {
   <table class="grid">
     <thead>
       <tr>
-        <th style="width:26px">NO</th>
-        <th style="width:110px">DRIVER</th>
+        <th style="width:30px">NO</th>
+        <th style="width:185px">DRIVER</th>
         <th>SATPAM</th>
         <th>GUDANG</th>
         <th>P OGAH</th>
         <th>PARKIR</th>
         <th>STEAM</th>
         <th>SERVIS</th>
-        <th style="min-width:150px">KET. LAIN</th>
+        <th style="min-width:140px">KET. LAIN</th>
         <th>TOTAL</th>
-        <th style="width:48px">CUST.<br/>(tujuan)</th>
+        <th style="width:52px">CUST.<br/>(tujuan)</th>
       </tr>
     </thead>
     <tbody>

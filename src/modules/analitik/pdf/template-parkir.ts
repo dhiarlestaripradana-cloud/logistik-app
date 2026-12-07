@@ -38,27 +38,28 @@ export function renderLaporanAuditParkirHtml(d: LaporanAuditParkirDTO): string {
 <title>Audit Parkir Customer</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 10px; color: #111; padding: 22px 26px; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 12.5px; color: #0f172a; padding: 20px 24px; line-height: 1.4; }
   .b { font-weight: bold; } .c { text-align: center; } .num { text-align: right; font-variant-numeric: tabular-nums; }
-  .gratis { color: #059669; font-style: italic; }
+  .gratis { color: #047857; font-style: italic; font-weight: 600; }
   
-  .kop { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px double #111; padding-bottom: 9px; margin-bottom: 20px; }
-  .kop h1 { font-size: 14px; }
-  .kop .sub { font-size: 9px; color: #444; margin-top: 3px; line-height: 1.5; }
+  .kop { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px double #111; padding-bottom: 10px; margin-bottom: 20px; }
+  .kop h1 { font-size: 17px; }
+  .kop .sub { font-size: 11px; color: #334155; margin-top: 3px; line-height: 1.5; max-width: 370px; }
   .doc-title { text-align: right; }
-  .doc-title h2 { font-size: 15px; letter-spacing: 1px; }
-  .doc-title .meta { font-size: 10px; margin-top: 3px; }
+  .doc-title h2 { font-size: 17px; letter-spacing: 1px; }
+  .doc-title .meta { font-size: 11.5px; margin-top: 3px; }
 
-  .cust-header { background: #f1f5f9; border-left: 4px solid #0f172a; padding: 6px 10px; margin-top: 16px; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; }
-  .cust-name { font-size: 11px; font-weight: bold; color: #0f172a; }
-  .cust-area { font-size: 9px; color: #475569; }
+  .cust-header { background: #f1f5f9; border-left: 4px solid #0f172a; padding: 7px 11px; margin-top: 16px; margin-bottom: 5px; display: flex; justify-content: space-between; align-items: center; }
+  .cust-name { font-size: 13.5px; font-weight: bold; color: #0f172a; }
+  .cust-area { font-size: 11px; color: #334155; font-weight: 600; }
 
   table.grid { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
-  table.grid th, table.grid td { border: 1px solid #cbd5e1; padding: 5px 6px; }
-  table.grid thead th { background: #e2e8f0; font-size: 9px; text-align: center; color: #334155; }
+  table.grid th, table.grid td { border: 1px solid #94a3b8; padding: 7px 9px; }
+  table.grid thead th { background: #e2e8f0; font-size: 11px; text-align: center; color: #1e293b; }
   table.grid tr { page-break-inside: avoid; }
 
-  .footer { margin-top: 20px; font-size: 8.5px; color: #777; border-top: 1px solid #ccc; padding-top: 5px; }
+  .footer { margin-top: 20px; font-size: 10px; color: #475569; border-top: 1px solid #ccc; padding-top: 6px; }
+  @media print { body { padding: 0; } }
 </style>
 </head>
 <body>

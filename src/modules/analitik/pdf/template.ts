@@ -41,26 +41,27 @@ export function renderLaporanAuditHtml(
 <title>Laporan Audit Driver & Armada</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size:9.5px; color:#111; padding:16px 18px; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size:11.5px; color:#0f172a; padding:16px 18px; line-height:1.35; }
   .kop { display:flex; justify-content:space-between; border-bottom:3px double #111; padding-bottom:8px; }
-  .kop h1 { font-size:13px; } .kop .sub { font-size:8.5px; color:#444; margin-top:2px; }
-  .judul { text-align:right; } .judul h2 { font-size:14px; letter-spacing:1px; }
-  .judul .periode { font-size:9px; margin-top:3px; }
+  .kop h1 { font-size:16px; } .kop .sub { font-size:10.5px; color:#334155; margin-top:3px; max-width:460px; line-height:1.4; }
+  .judul { text-align:right; } .judul h2 { font-size:17px; letter-spacing:1px; }
+  .judul .periode { font-size:11px; margin-top:3px; }
   .kpi { display:flex; gap:8px; margin:10px 0; }
-  .kpi .box { flex:1; border:1px solid #333; padding:6px 8px; }
-  .kpi .lbl { font-size:7.5px; color:#555; letter-spacing:.4px; text-transform:uppercase; }
-  .kpi .val { font-size:11.5px; font-weight:bold; margin-top:2px; }
+  .kpi .box { flex:1; border:1px solid #333; padding:7px 9px; }
+  .kpi .lbl { font-size:9.5px; color:#334155; font-weight:bold; letter-spacing:.3px; text-transform:uppercase; }
+  .kpi .val { font-size:14px; font-weight:bold; margin-top:3px; }
   table { width:100%; border-collapse:collapse; }
-  th, td { border:1px solid #444; padding:4px 5px; }
-  th { background:#efefef; font-size:8px; letter-spacing:.3px; }
+  th, td { border:1px solid #444; padding:5.5px 6px; }
+  th { background:#efefef; font-size:10px; letter-spacing:.3px; }
   tr { page-break-inside:avoid; }
-  .c { text-align:center; } .r { text-align:right; } .b { font-weight:bold; }
-  .mono { font-family:'Courier New',monospace; font-size:8.5px; }
+  .c { text-align:center; } .r { text-align:right; font-variant-numeric:tabular-nums; } .b { font-weight:bold; }
+  .mono { font-family:Consolas,'Courier New',monospace; font-size:10.5px; font-weight:600; }
   .anomali td { background:#fde8e8; }
   thead { display:table-header-group; }
   tfoot { display:table-row-group; }
   tfoot td { background:#efefef; font-weight:bold; }
-  .footer { margin-top:10px; font-size:7.5px; color:#777; }
+  .footer { margin-top:12px; font-size:10px; color:#475569; }
+  @media print { body { padding:0; } }
 </style>
 </head>
 <body>

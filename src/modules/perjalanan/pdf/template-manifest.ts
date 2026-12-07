@@ -18,35 +18,36 @@ export function renderManifestHtml(
   <title>Manifest Keberangkatan Aktif</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: Arial, Helvetica, sans-serif; font-size: 10.5px; color: #111; padding: 24px 28px; }
-    .b { font-weight: bold; } .c { text-align: center; } .xs { font-size: 9px; } .muted { color: #666; }
-    .mono { font-family: 'Courier New', monospace; font-size: 10.5px; }
+    body { font-family: Arial, Helvetica, sans-serif; font-size: 12.5px; color: #0f172a; padding: 20px 24px; line-height: 1.4; }
+    .b { font-weight: bold; } .c { text-align: center; } .xs { font-size: 11px; } .muted { color: #334155; }
+    .mono { font-family: Consolas, 'Courier New', monospace; font-size: 12px; font-weight: 600; }
     .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
     .kop { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px double #111; padding-bottom: 10px; margin-bottom: 18px; }
-    .kop-kiri { display: flex; align-items: center; gap: 10px; }
-    .kop-logo { width: 44px; height: 44px; object-fit: contain; flex-shrink: 0; }
-    .kop h1 { font-size: 14px; }
-    .kop .sub { font-size: 9px; color: #444; margin-top: 3px; line-height: 1.5; max-width: 370px; }
+    .kop-kiri { display: flex; align-items: center; gap: 12px; }
+    .kop-logo { width: 48px; height: 48px; object-fit: contain; flex-shrink: 0; }
+    .kop h1 { font-size: 17px; }
+    .kop .sub { font-size: 11px; color: #334155; margin-top: 3px; line-height: 1.5; max-width: 460px; }
     .doc-title { text-align: right; }
-    .doc-title h2 { font-size: 14px; letter-spacing: 1px; }
-    .periode { font-size: 9.5px; margin-top: 3px; }
+    .doc-title h2 { font-size: 17px; letter-spacing: 1px; }
+    .periode { font-size: 11.5px; margin-top: 3px; }
 
-    .sec-title { font-size: 10.5px; font-weight: bold; letter-spacing: 0.4px; margin: 14px 0 6px; color: #1e293b; text-transform: uppercase; display: flex; justify-content: space-between; align-items: baseline; }
-    .sec-title .count { font-size: 9px; font-weight: normal; color: #555; text-transform: none; }
+    .sec-title { font-size: 13px; font-weight: bold; letter-spacing: 0.4px; margin: 16px 0 7px; color: #0f172a; text-transform: uppercase; display: flex; justify-content: space-between; align-items: baseline; }
+    .sec-title .count { font-size: 11px; font-weight: bold; color: #334155; text-transform: none; }
 
     table.trip { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
-    table.trip th, table.trip td { border: 1px solid #444; padding: 5px 6px; vertical-align: top; }
-    table.trip th { background: #efefef; font-size: 9px; letter-spacing: 0.3px; text-align: left; }
+    table.trip th, table.trip td { border: 1px solid #444; padding: 7px 8px; vertical-align: top; }
+    table.trip th { background: #efefef; font-size: 11px; letter-spacing: 0.3px; text-align: left; }
     table.trip tr { page-break-inside: avoid; }
     table.trip thead { display: table-header-group; }
     table.trip tfoot { display: table-row-group; }
-    tfoot td { background: #efefef; font-weight: bold; text-align: right; }
+    tfoot td { background: #efefef; font-weight: bold; text-align: right; font-size: 13px; }
 
     .ttd { display: flex; justify-content: space-between; margin-top: 26px; page-break-inside: avoid; }
-    .ttd-box { width: 200px; text-align: center; font-size: 10px; }
-    .ttd-box .garis { margin-top: 56px; border-top: 1px solid #111; padding-top: 4px; }
-    .footer { margin-top: 16px; font-size: 8.5px; color: #777; border-top: 1px solid #ccc; padding-top: 5px; }
+    .ttd-box { width: 210px; text-align: center; font-size: 11.5px; }
+    .ttd-box .garis { margin-top: 56px; border-top: 1px solid #111; padding-top: 5px; }
+    .footer { margin-top: 16px; font-size: 10.5px; color: #475569; border-top: 1px solid #ccc; padding-top: 6px; }
+    @media print { body { padding: 0; } }
   </style>
 </head>
 <body>

@@ -138,7 +138,7 @@ async function render(html: string, landscape: boolean): Promise<Uint8Array> {
       format: "A4",
       landscape,
       printBackground: true,
-      margin: { top: "12mm", bottom: "14mm", left: "12mm", right: "12mm" },
+      margin: { top: "10mm", bottom: "12mm", left: "10mm", right: "10mm" },
     });
   } finally {
     if (page) await page.close().catch(() => {});

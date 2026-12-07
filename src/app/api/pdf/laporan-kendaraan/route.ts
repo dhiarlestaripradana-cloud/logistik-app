@@ -13,6 +13,7 @@ export async function GET() {
       dari: tgl,
       sampai: tgl,
     }),
+    landscape: true,
     permission: "kendaraan",
     renderHtml: async () => {
       const kendaraan = await prisma.kendaraan.findMany({

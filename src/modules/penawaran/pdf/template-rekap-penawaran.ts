@@ -161,42 +161,43 @@ export function renderRekapPenawaranHtml(
 <style>
   @page {
     size: A4 landscape;
-    margin: 10mm;
+    margin: 9mm;
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #111; padding: 14px 18px; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #0f172a; padding: 14px 18px; line-height: 1.38; }
   .b { font-weight: bold; }
   .c { text-align: center; }
   .num { text-align: right; font-variant-numeric: tabular-nums; }
-  .mono { font-family: 'Courier New', monospace; font-variant-numeric: tabular-nums; }
-  .sub-cell { font-size: 8px; color: #555; margin-top: 2px; line-height: 1.3; }
+  .mono { font-family: Arial, Helvetica, sans-serif; font-variant-numeric: tabular-nums; }
+  .sub-cell { font-size: 9.5px; color: #334155; margin-top: 2px; line-height: 1.35; }
 
   .hijau { color: #15803d; font-weight: bold; background: #f0fdf4; }
   .kuning { color: #b45309; font-weight: bold; background: #fffbeb; }
   .merah { color: #b91c1c; font-weight: bold; background: #fef2f2; }
   .laba-pos { color: #15803d; font-weight: bold; }
   .laba-neg { color: #dc2626; font-weight: bold; }
-  .alias-tag { color: #1d4ed8; font-weight: bold; font-size: 8px; }
+  .alias-tag { color: #1d4ed8; font-weight: bold; font-size: 9.5px; }
 
   .kop { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px double #111; padding-bottom: 8px; margin-bottom: 14px; }
   .kop-kiri { display: flex; align-items: center; gap: 10px; }
-  .kop-logo { width: 44px; height: 44px; object-fit: contain; flex-shrink: 0; }
-  .kop h1 { font-size: 14px; }
-  .kop .sub { font-size: 8.5px; color: #444; margin-top: 2px; line-height: 1.4; max-width: 420px; }
+  .kop-logo { width: 46px; height: 46px; object-fit: contain; flex-shrink: 0; }
+  .kop h1 { font-size: 16px; }
+  .kop .sub { font-size: 10.5px; color: #334155; margin-top: 2px; line-height: 1.45; max-width: 460px; }
   .doc-title { text-align: right; }
-  .doc-title h2 { font-size: 14px; letter-spacing: 0.8px; }
-  .doc-title .meta { font-size: 9px; margin-top: 3px; color: #334155; }
+  .doc-title h2 { font-size: 16px; letter-spacing: 0.8px; }
+  .doc-title .meta { font-size: 11px; margin-top: 3px; color: #1e293b; }
 
   table.grid { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
-  table.grid th, table.grid td { border: 1px solid #cbd5e1; padding: 5px 6px; vertical-align: middle; }
-  table.grid thead th { background: #0f172a; font-size: 8px; text-align: center; color: #ffffff; text-transform: uppercase; }
+  table.grid th, table.grid td { border: 1px solid #94a3b8; padding: 6px 6.5px; vertical-align: middle; }
+  table.grid thead th { background: #0f172a; font-size: 10px; text-align: center; color: #ffffff; text-transform: uppercase; }
   table.grid tr { page-break-inside: avoid; }
   .group-alt td { background: #f8fafc; }
   table.grid thead { display: table-header-group; }
   table.grid tfoot { display: table-row-group; } /* Tampilkan TOTAL KESELURUHAN hanya di halaman paling akhir */
-  table.grid tfoot td { background: #f1f5f9; font-weight: bold; border-top: 2px solid #0f172a; padding: 6px; }
+  table.grid tfoot td { background: #e2e8f0; font-weight: bold; border-top: 2px solid #0f172a; padding: 7px; font-size: 11.5px; }
 
-  .footer { margin-top: 14px; font-size: 8px; color: #64748b; border-top: 1px solid #cbd5e1; padding-top: 5px; display: flex; justify-content: space-between; }
+  .footer { margin-top: 14px; font-size: 10px; color: #475569; border-top: 1px solid #cbd5e1; padding-top: 5px; display: flex; justify-content: space-between; }
+  @media print { body { padding: 0; } }
 </style>
 </head>
 <body>

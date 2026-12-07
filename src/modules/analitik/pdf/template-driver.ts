@@ -51,40 +51,41 @@ export function renderLaporanDriverHtml(d: LaporanDriverDTO): string {
 <title>Laporan Driver — ${esc(d.driver.nama)}</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 10.5px; color: #111; padding: 24px 28px; }
-  .b { font-weight: bold; } .xs { font-size: 9px; } .muted { color: #666; }
-  .mono { font-family: 'Courier New', monospace; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 12.5px; color: #0f172a; padding: 20px 24px; line-height: 1.4; }
+  .b { font-weight: bold; } .xs { font-size: 11px; } .muted { color: #475569; }
+  .mono { font-family: Consolas, 'Courier New', monospace; font-weight: 600; }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .hijau { color: #047857; } .merah { color: #b91c1c; }
-  .flag { display: inline-block; font-size: 8px; font-weight: bold; color: #b91c1c; }
+  .flag { display: inline-block; font-size: 10px; font-weight: bold; color: #b91c1c; }
   .flag.hemat { color: #047857; }
 
   .kop { display: flex; justify-content: space-between; border-bottom: 3px double #111; padding-bottom: 10px; }
-  .kop h1 { font-size: 14px; }
-  .kop .sub { font-size: 9px; color: #444; margin-top: 3px; line-height: 1.5; }
+  .kop h1 { font-size: 17px; }
+  .kop .sub { font-size: 11px; color: #334155; margin-top: 3px; line-height: 1.5; max-width: 450px; }
   .doc-title { text-align: right; }
-  .doc-title h2 { font-size: 14px; letter-spacing: 1px; }
-  .doc-title .nama { font-size: 16px; font-weight: bold; margin-top: 2px; }
-  .periode { font-size: 10px; margin-top: 3px; }
+  .doc-title h2 { font-size: 16px; letter-spacing: 1px; }
+  .doc-title .nama { font-size: 19px; font-weight: bold; margin-top: 2px; }
+  .periode { font-size: 11.5px; margin-top: 3px; }
 
   .kpi { display: flex; gap: 10px; margin: 12px 0; }
-  .kpi > div { flex: 1; border: 1px solid #333; padding: 6px 8px; }
-  .kpi .l { font-size: 8.5px; color: #555; letter-spacing: 0.3px; }
-  .kpi .v { font-size: 12px; font-weight: bold; margin-top: 2px; }
+  .kpi > div { flex: 1; border: 1px solid #333; padding: 7px 10px; }
+  .kpi .l { font-size: 10px; color: #334155; font-weight: bold; letter-spacing: 0.3px; }
+  .kpi .v { font-size: 14.5px; font-weight: bold; margin-top: 3px; }
 
   table.trip { width: 100%; border-collapse: collapse; }
-  table.trip th, table.trip td { border: 1px solid #444; padding: 5px 6px; vertical-align: top; }
-  table.trip th { background: #efefef; font-size: 9px; letter-spacing: 0.3px; }
+  table.trip th, table.trip td { border: 1px solid #444; padding: 6px 8px; vertical-align: top; }
+  table.trip th { background: #efefef; font-size: 11px; letter-spacing: 0.3px; }
   table.trip tr { page-break-inside: avoid; }
   tr.anomali td { background: #fee2e2; }
   table.trip thead { display: table-header-group; }
   table.trip tfoot { display: table-row-group; }
-  tfoot td { background: #efefef; font-weight: bold; }
+  tfoot td { background: #efefef; font-weight: bold; font-size: 12px; }
 
   .ttd { display: flex; justify-content: space-between; margin-top: 26px; page-break-inside: avoid; }
-  .ttd-box { width: 200px; text-align: center; font-size: 10px; }
-  .ttd-box .garis { margin-top: 56px; border-top: 1px solid #111; padding-top: 4px; }
-  .footer { margin-top: 16px; font-size: 8.5px; color: #777; border-top: 1px solid #ccc; padding-top: 5px; }
+  .ttd-box { width: 210px; text-align: center; font-size: 11.5px; }
+  .ttd-box .garis { margin-top: 56px; border-top: 1px solid #111; padding-top: 5px; }
+  .footer { margin-top: 16px; font-size: 10px; color: #475569; border-top: 1px solid #ccc; padding-top: 6px; }
+  @media print { body { padding: 0; } }
 </style>
 </head>
 <body>

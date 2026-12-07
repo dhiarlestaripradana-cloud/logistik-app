@@ -37,34 +37,35 @@ export function renderBukuKasHtml(d: BukuKasDTO): string {
 <title>Buku Kas Umum</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 9.5px; color: #111; padding: 24px 28px; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; color: #0f172a; padding: 20px 24px; line-height: 1.4; }
   .b { font-weight: bold; } .c { text-align: center; } .r { text-align: right; }
-  .xs { font-size: 9px; } .muted { color: #666; }
-  .mono { font-family: 'Courier New', monospace; }
+  .xs { font-size: 11px; } .muted { color: #475569; }
+  .mono { font-family: Consolas, 'Courier New', monospace; font-weight: 600; }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .hijau { color: #047857; } .merah { color: #b91c1c; }
+  .hijau { color: #047857; font-weight: 600; } .merah { color: #b91c1c; font-weight: 600; }
 
   .kop { display: flex; justify-content: space-between; align-items: flex-start;
          border-bottom: 3px double #111; padding-bottom: 10px; }
-  .kop h1 { font-size: 14px; } .kop .sub { font-size: 9px; color: #444; margin-top: 3px; line-height: 1.5; }
+  .kop h1 { font-size: 17px; } .kop .sub { font-size: 11px; color: #334155; margin-top: 3px; line-height: 1.5; max-width: 450px; }
   .doc-title { text-align: right; }
-  .doc-title h2 { font-size: 16px; letter-spacing: 2px; }
-  .periode { font-size: 10px; margin-top: 4px; }
+  .doc-title h2 { font-size: 18px; letter-spacing: 2px; }
+  .periode { font-size: 11.5px; margin-top: 4px; }
 
   table.kas { width: 100%; border-collapse: collapse; margin-top: 12px; }
-  table.kas th, table.kas td { border: 1px solid #444; padding: 4px 5px; vertical-align: top; }
+  table.kas th, table.kas td { border: 1px solid #444; padding: 6px 7px; vertical-align: top; }
   table.kas thead { display: table-header-group; }
   table.kas tfoot { display: table-row-group; } /* FIX: Jangan ulangi total di setiap halaman */
-  table.kas th { background: #efefef; font-size: 9.5px; letter-spacing: 0.3px; }
+  table.kas th { background: #efefef; font-size: 11px; letter-spacing: 0.3px; }
   table.kas tr { page-break-inside: avoid; }
-  tr.saldo-awal td { background: #f8fafc; font-style: italic; }
-  tr.sub-rekap td { background: #fafafa; font-size: 9px; color: #444; }
-  tr.total-bersih td { background: #efefef; font-weight: bold; border-top: 2px solid #111; }
+  tr.saldo-awal td { background: #f8fafc; font-style: italic; font-size: 12px; }
+  tr.sub-rekap td { background: #fafafa; font-size: 11px; color: #1e293b; }
+  tr.total-bersih td { background: #efefef; font-weight: bold; border-top: 2px solid #111; font-size: 12.5px; }
 
   .ttd { display: flex; justify-content: space-between; margin-top: 26px; page-break-inside: avoid; }
-  .ttd-box { width: 200px; text-align: center; font-size: 10px; }
-  .ttd-box .garis { margin-top: 56px; border-top: 1px solid #111; padding-top: 4px; }
-  .footer { margin-top: 16px; font-size: 8.5px; color: #777; border-top: 1px solid #ccc; padding-top: 5px; }
+  .ttd-box { width: 210px; text-align: center; font-size: 11.5px; }
+  .ttd-box .garis { margin-top: 56px; border-top: 1px solid #111; padding-top: 5px; }
+  .footer { margin-top: 16px; font-size: 10px; color: #475569; border-top: 1px solid #ccc; padding-top: 6px; }
+  @media print { body { padding: 0; } }
 </style>
 </head>
 <body>
@@ -83,11 +84,11 @@ export function renderBukuKasHtml(d: BukuKasDTO): string {
   <table class="kas">
     <thead>
       <tr>
-        <th style="width:24px">No</th>
-        <th style="width:70px">Tanggal</th>
-        <th style="width:84px">No. Ref</th>
-        <th style="width:80px">Pemberi</th>
-        <th style="width:80px">Penerima</th>
+        <th style="width:30px">No</th>
+        <th style="width:92px">Tanggal</th>
+        <th style="width:110px">No. Ref</th>
+        <th style="width:105px">Pemberi</th>
+        <th style="width:105px">Penerima</th>
         <th>Keterangan</th>
         <th style="width:80px">Masuk<br/>(Debit)</th>
         <th style="width:80px">Keluar<br/>(Kredit)</th>
