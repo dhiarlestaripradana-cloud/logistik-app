@@ -50,7 +50,7 @@ export function renderLaporanAuditHtml(
   .kpi .box { flex:1; border:1px solid #333; padding:7px 9px; }
   .kpi .lbl { font-size:9.5px; color:#334155; font-weight:bold; letter-spacing:.3px; text-transform:uppercase; }
   .kpi .val { font-size:14px; font-weight:bold; margin-top:3px; }
-  table { width:100%; border-collapse:collapse; }
+  table { width:100%; border-collapse:collapse; border:1.5px solid #444; }
   th, td { border:1px solid #444; padding:5.5px 6px; }
   th { background:#efefef; font-size:10px; letter-spacing:.3px; }
   tr { page-break-inside:avoid; }
@@ -61,7 +61,7 @@ export function renderLaporanAuditHtml(
   tfoot { display:table-row-group; }
   tfoot td { background:#efefef; font-weight:bold; }
   .footer { margin-top:12px; font-size:10px; color:#475569; }
-  @media print { body { padding:0; } }
+  @media print { body { padding:1px 2px; } }
 </style>
 </head>
 <body>

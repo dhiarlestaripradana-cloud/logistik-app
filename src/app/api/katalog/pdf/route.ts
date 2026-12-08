@@ -182,6 +182,7 @@ export async function GET(req: Request) {
     width: 100%;
     border-collapse: collapse;
     margin-top: 8px;
+    border: 1.5px solid #94a3b8;
   }
   table.katalog th,
   table.katalog td {
@@ -211,6 +212,7 @@ export async function GET(req: Request) {
     font-size: 11px;
     color: #1e293b;
   }
+  @media print { body { padding: 1px 2px; } }
 </style>
 </head>
 <body>

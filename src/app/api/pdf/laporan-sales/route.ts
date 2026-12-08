@@ -134,11 +134,11 @@ export async function GET(req: Request) {
   .kop h1 { font-size: 17px; }
   .doc-title { text-align: right; }
   .doc-title h2 { font-size: 17px; letter-spacing: 0.6px; }
-  table { width: 100%; border-collapse: collapse; }
+  table { width: 100%; border-collapse: collapse; border: 1.5px solid #94a3b8; }
   th, td { border: 1px solid #94a3b8; padding: 6px 7px; vertical-align: top; }
   thead th { background: #0f172a; color: #fff; font-size: 10.5px; text-transform: uppercase; text-align: center; }
   tbody tr:nth-child(even) { background: #f8fafc; }
-  @media print { body { padding: 0; } }
+  @media print { body { padding: 1px 2px; } }
 </style>
 </head>
 <body>

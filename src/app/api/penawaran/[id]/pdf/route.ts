@@ -268,6 +268,7 @@ export async function GET(
     width: 100%;
     border-collapse: collapse;
     margin-top: 6px;
+    border: 1.5px solid #cbd5e1;
   }
   table.items th,
   table.items td {

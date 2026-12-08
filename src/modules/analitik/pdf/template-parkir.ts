@@ -53,13 +53,13 @@ export function renderLaporanAuditParkirHtml(d: LaporanAuditParkirDTO): string {
   .cust-name { font-size: 13.5px; font-weight: bold; color: #0f172a; }
   .cust-area { font-size: 11px; color: #334155; font-weight: 600; }
 
-  table.grid { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+  table.grid { width: 100%; border-collapse: collapse; margin-bottom: 8px; border: 1.5px solid #94a3b8; }
   table.grid th, table.grid td { border: 1px solid #94a3b8; padding: 7px 9px; }
   table.grid thead th { background: #e2e8f0; font-size: 11px; text-align: center; color: #1e293b; }
   table.grid tr { page-break-inside: avoid; }
 
   .footer { margin-top: 20px; font-size: 10px; color: #475569; border-top: 1px solid #ccc; padding-top: 6px; }
-  @media print { body { padding: 0; } }
+  @media print { body { padding: 1px 2px; } }
 </style>
 </head>
 <body>

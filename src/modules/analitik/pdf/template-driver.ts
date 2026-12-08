@@ -72,7 +72,7 @@ export function renderLaporanDriverHtml(d: LaporanDriverDTO): string {
   .kpi .l { font-size: 10px; color: #334155; font-weight: bold; letter-spacing: 0.3px; }
   .kpi .v { font-size: 14.5px; font-weight: bold; margin-top: 3px; }
 
-  table.trip { width: 100%; border-collapse: collapse; }
+  table.trip { width: 100%; border-collapse: collapse; border: 1.5px solid #444; }
   table.trip th, table.trip td { border: 1px solid #444; padding: 6px 8px; vertical-align: top; }
   table.trip th { background: #efefef; font-size: 11px; letter-spacing: 0.3px; }
   table.trip tr { page-break-inside: avoid; }
@@ -85,7 +85,7 @@ export function renderLaporanDriverHtml(d: LaporanDriverDTO): string {
   .ttd-box { width: 210px; text-align: center; font-size: 11.5px; }
   .ttd-box .garis { margin-top: 56px; border-top: 1px solid #111; padding-top: 5px; }
   .footer { margin-top: 16px; font-size: 10px; color: #475569; border-top: 1px solid #ccc; padding-top: 6px; }
-  @media print { body { padding: 0; } }
+  @media print { body { padding: 1px 2px; } }
 </style>
 </head>
 <body>

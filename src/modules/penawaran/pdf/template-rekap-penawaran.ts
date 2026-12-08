@@ -187,7 +187,7 @@ export function renderRekapPenawaranHtml(
   .doc-title h2 { font-size: 16px; letter-spacing: 0.8px; }
   .doc-title .meta { font-size: 11px; margin-top: 3px; color: #1e293b; }
 
-  table.grid { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+  table.grid { width: 100%; border-collapse: collapse; margin-bottom: 10px; border: 1.5px solid #94a3b8; }
   table.grid th, table.grid td { border: 1px solid #94a3b8; padding: 6px 6.5px; vertical-align: middle; }
   table.grid thead th { background: #0f172a; font-size: 10px; text-align: center; color: #ffffff; text-transform: uppercase; }
   table.grid tr { page-break-inside: avoid; }
@@ -197,7 +197,7 @@ export function renderRekapPenawaranHtml(
   table.grid tfoot td { background: #e2e8f0; font-weight: bold; border-top: 2px solid #0f172a; padding: 7px; font-size: 11.5px; }
 
   .footer { margin-top: 14px; font-size: 10px; color: #475569; border-top: 1px solid #cbd5e1; padding-top: 5px; display: flex; justify-content: space-between; }
-  @media print { body { padding: 0; } }
+  @media print { body { padding: 1px 2px; } }
 </style>
 </head>
 <body>

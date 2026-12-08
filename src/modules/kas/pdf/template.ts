@@ -51,7 +51,7 @@ export function renderBukuKasHtml(d: BukuKasDTO): string {
   .doc-title h2 { font-size: 18px; letter-spacing: 2px; }
   .periode { font-size: 11.5px; margin-top: 4px; }
 
-  table.kas { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  table.kas { width: 100%; border-collapse: collapse; margin-top: 12px; border: 1.5px solid #444; }
   table.kas th, table.kas td { border: 1px solid #444; padding: 6px 7px; vertical-align: top; }
   table.kas thead { display: table-header-group; }
   table.kas tfoot { display: table-row-group; } /* FIX: Jangan ulangi total di setiap halaman */
@@ -65,7 +65,7 @@ export function renderBukuKasHtml(d: BukuKasDTO): string {
   .ttd-box { width: 210px; text-align: center; font-size: 11.5px; }
   .ttd-box .garis { margin-top: 56px; border-top: 1px solid #111; padding-top: 5px; }
   .footer { margin-top: 16px; font-size: 10px; color: #475569; border-top: 1px solid #ccc; padding-top: 6px; }
-  @media print { body { padding: 0; } }
+  @media print { body { padding: 1px 2px; } }
 </style>
 </head>
 <body>

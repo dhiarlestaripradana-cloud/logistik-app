@@ -87,7 +87,7 @@ export function renderLaporanAdminHtml(admins: AdminUserDTO[]): string {
   .doc-title h2 { font-size: 18px; letter-spacing: 1px; }
   .doc-title .meta { font-size: 11.5px; margin-top: 3px; }
 
-  table.grid { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+  table.grid { width: 100%; border-collapse: collapse; margin-bottom: 8px; border: 1.5px solid #94a3b8; }
   table.grid th, table.grid td { border: 1px solid #94a3b8; padding: 7px 8px; vertical-align: middle; word-break: break-word; }
   table.grid thead th { background: #e2e8f0; font-size: 10.5px; text-align: center; color: #0f172a; text-transform: uppercase; }
   table.grid tr { page-break-inside: avoid; }
@@ -97,7 +97,7 @@ export function renderLaporanAdminHtml(admins: AdminUserDTO[]): string {
   .chip { display: inline-block; padding: 2px 6px; border-radius: 4px; background: #e2e8f0; color: #0f172a; font-size: 10px; font-weight: bold; }
 
   .footer { margin-top: 16px; font-size: 10.5px; color: #475569; border-top: 1px solid #94a3b8; padding-top: 6px; display: flex; justify-content: space-between; }
-  @media print { body { padding: 0; } }
+  @media print { body { padding: 1px 2px; } }
 </style>
 </head>
 <body>

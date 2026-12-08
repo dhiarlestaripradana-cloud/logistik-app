@@ -69,7 +69,7 @@ export function renderSuratJalanHtml(d: PerjalananDetailDTO): string {
   .info td.sep { width: 12px; }
 
   /* ---- Tabel tujuan ---- */
-  table.tujuan { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  table.tujuan { width: 100%; border-collapse: collapse; margin-top: 6px; border: 1.5px solid #333; }
   table.tujuan th, table.tujuan td { border: 1px solid #333; padding: 7px 8px; vertical-align: top; }
   table.tujuan th { background: #efefef; font-size: 11px; letter-spacing: 0.4px; }
   table.tujuan { page-break-inside: auto; }
@@ -100,7 +100,7 @@ export function renderSuratJalanHtml(d: PerjalananDetailDTO): string {
 
   .footer { margin-top: 18px; font-size: 10px; color: #475569; border-top: 1px solid #ccc; padding-top: 5px; }
 
-  @media print { body { padding: 0; } }
+  @media print { body { padding: 1px 2px; } }
 </style>
 </head>
 <body>

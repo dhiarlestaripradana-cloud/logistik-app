@@ -40,7 +40,7 @@ export function renderSjEksternalHtml(d: SjEksternalDetail): string {
   .info td.k { color: #334155; width: 128px; }
   .info td.sep { width: 12px; }
 
-  table.isi { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  table.isi { width: 100%; border-collapse: collapse; margin-top: 6px; border: 1.5px solid #333; }
   table.isi th, table.isi td { border: 1px solid #333; padding: 8px 9px; vertical-align: top; }
   table.isi th { background: #efefef; font-size: 11px; letter-spacing: 0.4px; }
   .barang { min-height: 90px; white-space: pre-wrap; }
@@ -52,7 +52,7 @@ export function renderSjEksternalHtml(d: SjEksternalDetail): string {
   .ttd-box .garis { margin-top: 56px; border-top: 1px solid #111; padding-top: 4px; }
 
   .footer { margin-top: 18px; font-size: 10px; color: #475569; border-top: 1px solid #ccc; padding-top: 5px; }
-  @media print { body { padding: 0; } }
+  @media print { body { padding: 1px 2px; } }
 </style>
 </head>
 <body>

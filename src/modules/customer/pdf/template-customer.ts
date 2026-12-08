@@ -77,7 +77,7 @@ export function renderLaporanCustomerHtml(
   .doc-title h2 { font-size: 18px; letter-spacing: 1px; }
   .doc-title .meta { font-size: 11.5px; margin-top: 3px; color: #1e293b; }
 
-  table.grid { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+  table.grid { width: 100%; border-collapse: collapse; margin-bottom: 10px; border: 1.5px solid #94a3b8; }
   table.grid th, table.grid td { border: 1px solid #94a3b8; padding: 7px 7px; vertical-align: middle; word-break: break-word; }
   table.grid thead { display: table-header-group; }
   table.grid thead th { background: #e2e8f0; font-size: 10.5px; text-align: center; color: #0f172a; text-transform: uppercase; }
@@ -87,7 +87,7 @@ export function renderLaporanCustomerHtml(
   table.grid tr:nth-child(even) { background: #f8fafc; }
 
   .footer { margin-top: 14px; font-size: 10.5px; color: #475569; border-top: 1px solid #94a3b8; padding-top: 6px; display: flex; justify-content: space-between; gap: 12px; }
-  @media print { body { padding: 0; } }
+  @media print { body { padding: 1px 2px; } }
 </style>
 </head>
 <body>

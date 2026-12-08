@@ -35,7 +35,7 @@ export function renderManifestHtml(
     .sec-title { font-size: 13px; font-weight: bold; letter-spacing: 0.4px; margin: 16px 0 7px; color: #0f172a; text-transform: uppercase; display: flex; justify-content: space-between; align-items: baseline; }
     .sec-title .count { font-size: 11px; font-weight: bold; color: #334155; text-transform: none; }
 
-    table.trip { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+    table.trip { width: 100%; border-collapse: collapse; margin-bottom: 16px; border: 1.5px solid #444; }
     table.trip th, table.trip td { border: 1px solid #444; padding: 7px 8px; vertical-align: top; }
     table.trip th { background: #efefef; font-size: 11px; letter-spacing: 0.3px; text-align: left; }
     table.trip tr { page-break-inside: avoid; }
@@ -47,7 +47,7 @@ export function renderManifestHtml(
     .ttd-box { width: 210px; text-align: center; font-size: 11.5px; }
     .ttd-box .garis { margin-top: 56px; border-top: 1px solid #111; padding-top: 5px; }
     .footer { margin-top: 16px; font-size: 10.5px; color: #475569; border-top: 1px solid #ccc; padding-top: 6px; }
-    @media print { body { padding: 0; } }
+    @media print { body { padding: 1px 2px; } }
   </style>
 </head>
 <body>

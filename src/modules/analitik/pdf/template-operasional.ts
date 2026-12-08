@@ -121,7 +121,7 @@ export function renderLaporanOperasionalHtml(d: LaporanOperasionalDTO): string {
   
   .page-break-before { page-break-before: always; margin-top: 20px; }
 
-  table.grid { width: 100%; border-collapse: collapse; }
+  table.grid { width: 100%; border-collapse: collapse; border: 1.5px solid #333; }
   table.grid th, table.grid td { border: 1px solid #333; padding: 6px 7px; vertical-align: middle; }
   table.grid td { vertical-align: top; }
   
@@ -141,7 +141,7 @@ export function renderLaporanOperasionalHtml(d: LaporanOperasionalDTO): string {
   .ttd { display: flex; justify-content: flex-end; gap: 60px; margin-top: 26px; page-break-inside: avoid; }
   .ttd-box { width: 210px; text-align: center; font-size: 11.5px; }
   .ttd-box .garis { margin-top: 54px; border-top: 1px solid #111; padding-top: 5px; }
-  @media print { body { padding: 0; } }
+  @media print { body { padding: 1px 2px; } }
 </style>
 </head>
 <body>
