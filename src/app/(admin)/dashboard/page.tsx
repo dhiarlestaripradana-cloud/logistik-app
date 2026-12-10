@@ -8,8 +8,8 @@ import { getSemuaCabangOptions } from "@/modules/cabang/queries";
 import { getKendaraanList } from "@/modules/kendaraan/queries";
 import { getDriverList } from "@/modules/driver/queries";
 import { getSalesList } from "@/modules/sales-user/queries";
-import { getSaldoKas, getSaldoKasPerCabang } from "@/modules/kas/queries";
-import { getDanaPending, getTripAktifCount } from "@/modules/perjalanan/queries";
+import { getSaldoKasDetail, getSaldoKasPerCabang } from "@/modules/kas/queries";
+import { getDanaPendingDetail, getTripAktifCount } from "@/modules/perjalanan/queries";
 import { getAntrianVerifikasi } from "@/modules/verifikasi/queries";
 import { getAlertHargaDealKedaluwarsa } from "@/modules/penawaran/queries";
 import { Badge } from "@/components/ui/badge";
@@ -32,9 +32,9 @@ export default async function DashboardPage({
     kendaraan,
     drivers,
     salesUsers,
-    saldo,
+    saldoDetail,
     saldoPerCabang,
-    danaPending,
+    danaPendingDetail,
     tripAktif,
     customerCount,
     driverCount,
@@ -43,15 +43,16 @@ export default async function DashboardPage({
     alertHargaDeal,
     antrianNegoSales,
     antrianBatalSales,
+    antrianCustomerBaru,
   ] = await Promise.all([
     getKendaraanList(),
     getDriverList(),
     getSalesList(),
-    getSaldoKas(scopedCabangId),
+    getSaldoKasDetail(scopedCabangId),
     canChooseCabang ? getSaldoKasPerCabang() : Promise.resolve([]),
-    getDanaPending(scopedCabangId),
+    getDanaPendingDetail(scopedCabangId),
     getTripAktifCount(scopedCabangId),
-    prisma.customer.count({ where: { isActive: true } }),
+    prisma.customer.count({ where: { isActive: true, statusVerifikasi: "DISETUJUI" } }),
     prisma.user.count({ where: { role: "DRIVER", isActive: true } }),
     getAntrianVerifikasi(scopedCabangId),
     canChooseCabang ? getSemuaCabangOptions() : Promise.resolve([]),
@@ -66,8 +67,14 @@ export default async function DashboardPage({
           where: { status: "MENUNGGU_VERIFIKASI_BATAL" },
         })
       : Promise.resolve(0),
+    ctx.isSuperAdmin
+      ? prisma.customer.count({
+          where: { statusVerifikasi: "MENUNGGU_VERIFIKASI" },
+        })
+      : Promise.resolve(0),
   ]);
-  const totalAntrianSales = antrianNegoSales + antrianBatalSales;
+  const totalAntrianSales =
+    antrianNegoSales + antrianBatalSales + antrianCustomerBaru;
 
   const selectedCabangNama = scopedCabangId
     ? ctx.cabangNama ??
@@ -75,7 +82,9 @@ export default async function DashboardPage({
       null
     : null;
 
-  const kasEfektif = saldo - danaPending;
+  const kasEfektif = saldoDetail.total - danaPendingDetail.total;
+  const kasEfektifTunai = saldoDetail.tunai - danaPendingDetail.tunai;
+  const kasEfektifRekening = saldoDetail.rekening - danaPendingDetail.rekening;
 
   const alertsKendaraan = kendaraan
     .filter((k) => k.status !== "NONAKTIF")
@@ -125,13 +134,32 @@ export default async function DashboardPage({
   const cardsKeuangan = [
     {
       label: selectedCabangNama ? `Saldo Kas ${selectedCabangNama}` : "Saldo Kas Gabungan",
-      value: formatRupiah(saldo),
+      value: formatRupiah(saldoDetail.total),
+      sub: `Tunai ${formatRupiah(saldoDetail.tunai)} · Rekening ${formatRupiah(saldoDetail.rekening)}`,
       icon: Wallet,
       href: `/kas${cabangQuery}`,
     },
-    { label: "Dana Pending (Kasbon)", value: formatRupiah(danaPending), icon: Hourglass, href: `/perjalanan${cabangQuery}` },
-    { label: "Kas Efektif", value: formatRupiah(kasEfektif), icon: Wallet, href: `/kas${cabangQuery}` },
-    { label: "Trip Aktif", value: String(tripAktif), icon: FileText, href: `/perjalanan${cabangQuery}` },
+    {
+      label: "Dana Pending (Kasbon)",
+      value: formatRupiah(danaPendingDetail.total),
+      sub: `Tunai ${formatRupiah(danaPendingDetail.tunai)} · Transfer ${formatRupiah(danaPendingDetail.rekening)}`,
+      icon: Hourglass,
+      href: `/perjalanan${cabangQuery}`,
+    },
+    {
+      label: "Kas Efektif",
+      value: formatRupiah(kasEfektif),
+      sub: `Tunai ${formatRupiah(kasEfektifTunai)} · Rekening ${formatRupiah(kasEfektifRekening)}`,
+      icon: Wallet,
+      href: `/kas${cabangQuery}`,
+    },
+    {
+      label: "Trip Aktif",
+      value: String(tripAktif),
+      sub: "Surat Jalan dalam proses",
+      icon: FileText,
+      href: `/perjalanan${cabangQuery}`,
+    },
   ];
   const cards = [
     { label: "Armada Terdaftar (Global)", value: String(kendaraan.length), icon: Truck, href: "/kendaraan" },
@@ -187,7 +215,7 @@ export default async function DashboardPage({
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {cardsKeuangan.map(({ label, value, icon: Icon, href }) => (
+        {cardsKeuangan.map(({ label, value, sub, icon: Icon, href }) => (
           <Link
             key={label}
             href={href}
@@ -198,6 +226,7 @@ export default async function DashboardPage({
               <span className="text-xs font-medium">{label}</span>
             </div>
             <div className="mt-2 text-xl font-semibold text-slate-900">{value}</div>
+            <div className="mt-1 text-[11px] text-slate-500">{sub}</div>
           </Link>
         ))}
       </div>
@@ -215,6 +244,9 @@ export default async function DashboardPage({
               </div>
               <div className="mt-0.5 text-base font-semibold text-slate-900">
                 {formatRupiah(c.saldo)}
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-500">
+                Tunai {formatRupiah(c.saldoTunai)} · Rekening {formatRupiah(c.saldoRekening)}
               </div>
             </Link>
           ))}
@@ -247,6 +279,7 @@ export default async function DashboardPage({
               <div className="text-sm font-semibold text-orange-950">
                 {ctx.isSuperAdmin
                   ? `${totalAntrianSales} Pengajuan Sales Menunggu Verifikasi (${[
+                      antrianCustomerBaru > 0 ? `${antrianCustomerBaru} Customer Baru` : null,
                       antrianNegoSales > 0 ? `${antrianNegoSales} Nego Harga` : null,
                       antrianBatalSales > 0 ? `${antrianBatalSales} Batal Kunjungan` : null,
                     ]
@@ -256,7 +289,7 @@ export default async function DashboardPage({
               </div>
               <div className="text-xs text-orange-800">
                 {ctx.isSuperAdmin
-                  ? "Tinjau pengajuan negosiasi harga maupun bukti pembatalan kunjungan lapangan sales."
+                  ? "Tinjau pengajuan customer baru, negosiasi harga, maupun bukti pembatalan kunjungan lapangan sales."
                   : "Tinjau alasan & bukti foto pembatalan kunjungan lapangan sales."}
               </div>
             </div>

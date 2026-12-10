@@ -22,6 +22,7 @@ import {
 import { formatRupiah } from "@/lib/utils/date";
 import { cn } from "@/lib/utils/cn";
 import { Badge } from "@/components/ui/badge";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { BahanMurniSchema, type BahanMurniInput } from "../schema";
 import { saveBahanMurni, deleteBahanMurni } from "../actions";
 import type { BahanMurniMasterDTO, SupplierOptionDTO } from "../queries";
@@ -52,6 +53,8 @@ export function BahanMurniManager({
     register,
     handleSubmit,
     reset,
+    watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<BahanMurniInput>({
     resolver: zodResolver(BahanMurniSchema),
@@ -64,6 +67,19 @@ export function BahanMurniManager({
       supplierId: "",
     },
   });
+
+  const selectedSupplierId = watch("supplierId") ?? "";
+
+  const supplierOptions = useMemo(
+    () =>
+      suppliers.map((s) => ({
+        value: s.id,
+        label: s.namaPt,
+        sublabel: s.pic ? `PIC: ${s.pic}` : undefined,
+        searchText: `${s.namaPt} ${s.pic ?? ""}`,
+      })),
+    [suppliers]
+  );
 
   const counts = useMemo(() => {
     const aktif = initialRows.filter((r) => r.isActive).length;
@@ -585,7 +601,7 @@ export function BahanMurniManager({
                 )}
               </div>
 
-              {/* Combobox / Select Supplier */}
+              {/* Searchable Combobox Supplier (ketik untuk mencari Master Supplier) */}
               <div>
                 <div className="mb-1 flex items-center justify-between">
                   <label className="block text-xs font-semibold text-slate-700">
@@ -598,18 +614,20 @@ export function BahanMurniManager({
                     + Tambah PT Supplier Baru
                   </Link>
                 </div>
-                <select
-                  {...register("supplierId")}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
-                >
-                  <option value="">— Pilih Supplier (Opsional) —</option>
-                  {suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.namaPt}
-                      {s.pic ? ` (PIC: ${s.pic})` : ""}
-                    </option>
-                  ))}
-                </select>
+                <input type="hidden" {...register("supplierId")} />
+                <SearchableSelect
+                  options={supplierOptions}
+                  value={selectedSupplierId}
+                  onChange={(val) =>
+                    setValue("supplierId", val, {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    })
+                  }
+                  placeholder="Ketik nama PT Supplier atau PIC untuk mencari..."
+                  emptyText="Supplier tidak ditemukan di Master Supplier."
+                  inputClassName="h-[42px] text-sm font-normal"
+                />
                 {errors.supplierId && (
                   <p className="mt-1 text-xs text-red-600">
                     {errors.supplierId.message}

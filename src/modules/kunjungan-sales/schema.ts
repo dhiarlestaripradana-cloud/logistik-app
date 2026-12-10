@@ -16,6 +16,7 @@ export const STATUS_KUNJUNGAN_LABEL: Record<string, string> = {
   NEGO_DISETUJUI: "Nego Disetujui (DEAL)",
   NEGO_DITOLAK: "Nego Ditolak",
   MENUNGGU_VERIFIKASI_BATAL: "Menunggu Verifikasi Batal",
+  MENUNGGU_VERIFIKASI_CUSTOMER: "Menunggu Verifikasi Customer Baru",
   DIBATALKAN: "Dibatalkan",
 };
 
@@ -70,10 +71,92 @@ export const buatJadwalSalesBatchSchema = z
     });
   });
 
-export const tujuanDadakanItemSchema = z.object({
-  customerId: z.string().trim().min(1, "Customer wajib dipilih"),
-  catatanJadwal: z.string().trim().max(500).optional(),
+export const customerBaruSalesSchema = z.object({
+  nama: z
+    .string()
+    .trim()
+    .min(2, "Nama customer / PT wajib diisi (minimal 2 karakter)")
+    .max(150, "Nama customer maksimal 150 karakter"),
+  wilayah: z
+    .string()
+    .trim()
+    .min(2, "Wilayah customer wajib diisi (minimal 2 karakter)")
+    .max(100, "Wilayah maksimal 100 karakter"),
+  alamat: z
+    .string()
+    .trim()
+    .min(5, "Alamat lengkap customer wajib diisi (minimal 5 karakter)"),
+  pic: z
+    .string()
+    .trim()
+    .min(2, "Nama PIC customer wajib diisi (minimal 2 karakter)")
+    .max(100, "PIC maksimal 100 karakter"),
+  telepon: z
+    .string()
+    .trim()
+    .min(6, "Nomor telepon / WA customer wajib diisi (minimal 6 digit)")
+    .max(20, "Nomor telepon maksimal 20 karakter"),
 });
+
+export type CustomerBaruSalesInput = z.infer<typeof customerBaruSalesSchema>;
+
+export const tujuanDadakanItemSchema = z
+  .object({
+    mode: z.enum(["TERDAFTAR", "BARU"]).default("TERDAFTAR"),
+    customerId: z.string().trim().optional().default(""),
+    customerBaru: customerBaruSalesSchema.optional(),
+    catatanJadwal: z.string().trim().max(500).optional(),
+  })
+  .superRefine((d, ctx) => {
+    if (d.mode === "BARU") {
+      if (!d.customerBaru) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["customerBaru"],
+          message: "Semua data customer baru wajib diisi lengkap.",
+        });
+      }
+    } else if (!d.customerId || d.customerId.trim() === "") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["customerId"],
+        message: "Customer wajib dipilih",
+      });
+    }
+  });
+
+export const verifikasiCustomerBaruSchema = z
+  .object({
+    customerId: z.string().trim().min(1, "ID customer tidak valid"),
+    keputusan: z.enum(["SETUJUI", "TOLAK"]),
+    kodeCustomer: z
+      .string()
+      .trim()
+      .min(2, "Kode customer minimal 2 karakter")
+      .max(30, "Kode customer maksimal 30 karakter")
+      .transform((v) => v.toUpperCase())
+      .optional(),
+    nama: z.string().trim().min(2, "Nama customer wajib diisi").max(150).optional(),
+    wilayah: z.string().trim().min(2, "Wilayah wajib diisi").max(100).optional(),
+    alamat: z.string().trim().min(5, "Alamat wajib diisi").optional(),
+    pic: z.string().trim().min(2, "PIC wajib diisi").max(100).optional(),
+    telepon: z.string().trim().min(6, "Telepon wajib diisi").max(20).optional(),
+    defaultUangSatpam: z.coerce.number().min(0).optional(),
+    defaultUangGudang: z.coerce.number().min(0).optional(),
+    catatanVerifikasi: z.string().trim().max(1500).optional(),
+  })
+  .superRefine((d, ctx) => {
+    if (
+      d.keputusan === "TOLAK" &&
+      (!d.catatanVerifikasi || d.catatanVerifikasi.trim().length < 3)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["catatanVerifikasi"],
+        message: "Alasan penolakan wajib diisi minimal 3 karakter.",
+      });
+    }
+  });
 
 export const buatKunjunganDadakanBatchSchema = z.object({
   tujuan: z

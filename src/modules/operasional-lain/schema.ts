@@ -1,11 +1,17 @@
 import { z } from "zod";
 import { optionalId } from "@/lib/utils/zod";
+import { METODE_KAS } from "@/modules/kas/schema";
 
 export const operasionalSchema = z.object({
   cabangId: optionalId,
   tanggal: z.coerce.date({
     errorMap: () => ({ message: "Tanggal wajib diisi" }),
   }),
+  metodeKas: z
+    .enum(METODE_KAS, {
+      errorMap: () => ({ message: "Metode pembayaran wajib dipilih" }),
+    })
+    .default("TUNAI"),
   keterangan: z
     .string()
     .trim()

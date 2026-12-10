@@ -1,10 +1,10 @@
-import { Wallet } from "lucide-react";
+import { Banknote, Landmark, Wallet } from "lucide-react";
 import { requirePagePermission, resolveCabangScope } from "@/lib/auth-guard";
 import { formatRupiah } from "@/lib/utils/date";
 import { getCabangAktifOptions, getSemuaCabangOptions } from "@/modules/cabang/queries";
 import {
   getOperasionalList,
-  getSaldoKas,
+  getSaldoKasDetail,
 } from "@/modules/operasional-lain/queries";
 import { OperasionalClient } from "@/modules/operasional-lain/components/operasional-table";
 
@@ -20,9 +20,9 @@ export default async function OperasionalPage({
   const scopedCabangId = resolveCabangScope(ctx, sp.cabangId);
   const canChooseCabang = ctx.cabangId === null;
 
-  const [data, saldo, cabangAktif, semuaCabang] = await Promise.all([
+  const [data, saldoDetail, cabangAktif, semuaCabang] = await Promise.all([
     getOperasionalList(scopedCabangId),
-    getSaldoKas(scopedCabangId),
+    getSaldoKasDetail(scopedCabangId),
     canChooseCabang ? getCabangAktifOptions() : Promise.resolve([]),
     canChooseCabang ? getSemuaCabangOptions() : Promise.resolve([]),
   ]);
@@ -40,23 +40,49 @@ export default async function OperasionalPage({
       </h1>
       <p className="text-sm text-slate-500">
         Pengeluaran non-driver (ATK, listrik/air, servis bengkel kantor, dll).
-        Setiap entri otomatis memotong saldo Buku Kas cabang terkait dalam satu
-        transaksi atomik.
+        Setiap entri otomatis memotong saldo Dompet Tunai atau Dompet Rekening cabang terkait
+        dalam satu transaksi atomik.
       </p>
 
       <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-        <div className="inline-flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
-            <Wallet size={20} />
-          </div>
-          <div>
-            <div className="text-xs text-slate-500">
-              {selectedCabangNama
-                ? `Saldo Kas Cabang ${selectedCabangNama}`
-                : "Total Saldo Kas Gabungan"}
+        <div className="flex flex-wrap gap-3">
+          <div className="inline-flex items-center gap-3 rounded-xl border border-emerald-200 bg-white px-4 py-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+              <Banknote size={18} />
             </div>
-            <div className="text-xl font-semibold text-slate-900">
-              {formatRupiah(saldo)}
+            <div>
+              <div className="text-[11px] font-medium text-emerald-700">Dompet Tunai</div>
+              <div className="text-base font-semibold text-slate-900">
+                {formatRupiah(saldoDetail.tunai)}
+              </div>
+            </div>
+          </div>
+
+          <div className="inline-flex items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
+              <Landmark size={18} />
+            </div>
+            <div>
+              <div className="text-[11px] font-medium text-blue-700">Dompet Rekening</div>
+              <div className="text-base font-semibold text-slate-900">
+                {formatRupiah(saldoDetail.rekening)}
+              </div>
+            </div>
+          </div>
+
+          <div className="inline-flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-200 text-slate-800">
+              <Wallet size={18} />
+            </div>
+            <div>
+              <div className="text-[11px] font-medium text-slate-600">
+                {selectedCabangNama
+                  ? `Total Kas ${selectedCabangNama}`
+                  : "Total Kas Gabungan"}
+              </div>
+              <div className="text-base font-semibold text-slate-900">
+                {formatRupiah(saldoDetail.total)}
+              </div>
             </div>
           </div>
         </div>

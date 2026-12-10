@@ -70,6 +70,13 @@ export function PengeluaranForm({
             <Input id="tanggal" name="tanggal" type="date" required />
           </div>
           <div>
+            <Label htmlFor="metodeKas">Metode Pembayaran *</Label>
+            <Select id="metodeKas" name="metodeKas" defaultValue="TUNAI" required>
+              <option value="TUNAI">Tunai (Dompet Tunai)</option>
+              <option value="REKENING">Transfer (Dompet Rekening)</option>
+            </Select>
+          </div>
+          <div className="col-span-2">
             <Label htmlFor="penerima">Penerima Dana *</Label>
             <Input id="penerima" name="penerima" placeholder="Toko ATK Sinar / PLN / Bengkel..." required />
           </div>

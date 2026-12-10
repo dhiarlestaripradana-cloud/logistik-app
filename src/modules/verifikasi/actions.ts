@@ -176,33 +176,37 @@ export async function setujuiSettlement(
           trip.laporan.biaya
         );
 
-        // 3. Pastikan saldo kas CABANG TERKAIT mencukupi agar Buku Kas cabang tidak pernah minus
-        const saldoAwal = await ambilSaldoTerakhirTx(tx, tripCabangId);
+        // 3. Pastikan saldo dompet CABANG TERKAIT mencukupi agar Buku Kas cabang tidak pernah minus
+        const metodeKas = trip.metodeUangJalan;
+        const labelDompet =
+          metodeKas === "REKENING" ? "Dompet Rekening" : "Dompet Tunai";
+        const saldoAwal = await ambilSaldoTerakhirTx(tx, tripCabangId, metodeKas);
         const kebutuhanMaks = Math.max(rekon.totalTunaiDibawa, rekon.totalRealisasi);
         if (saldoAwal < kebutuhanMaks) {
           throw new VerifError(
-            `Saldo Buku Kas Cabang ${cabangLabel} tidak mencukupi untuk settlement (${formatRupiah(saldoAwal)}). ` +
-              `Dibutuhkan minimal ${formatRupiah(kebutuhanMaks)}. Catat pemasukan modal di Buku Kas ${cabangLabel} terlebih dahulu.`
+            `Saldo ${labelDompet} Cabang ${cabangLabel} tidak mencukupi untuk settlement (${formatRupiah(saldoAwal)}). ` +
+              `Dibutuhkan minimal ${formatRupiah(kebutuhanMaks)}. Catat pemasukan modal ke ${labelDompet} di Buku Kas ${cabangLabel} terlebih dahulu.`
           );
         }
 
         // Split tanggal sesuai alur kasir fisik:
-        // - e1 (Uang Jalan + Drop KELUAR) → tanggal Surat Jalan (saat uang keluar dari laci kasir).
-        // - e2 (Pengembalian Sisa MASUK / Reimburse KELUAR) → tanggal Verifikasi (saat driver setor sisa & nota).
+        // - e1 (Uang Jalan + Drop KELUAR) → tanggal Surat Jalan (saat uang keluar dari laci/rekening).
+        // - e2 (Pengembalian Sisa MASUK / Reimburse KELUAR) → tanggal Verifikasi (mengikuti dompet SJ).
         const tglSuratJalan = parseDateOnlyUTC(
           formatDateInputWIB(trip.tanggalBerangkat)
         );
         const tglVerifikasi = todayDateWIB();
 
-        // 4. Catat e1 (Kasbon Keluar) HANYA JIKA ada uang tunai yang dibawa (> 0)
+        // 4. Catat e1 (Kasbon Keluar) HANYA JIKA ada uang yang dibawa (> 0)
         if (rekon.totalTunaiDibawa > 0) {
           await catatMutasiKasTx(tx, {
             cabangId: tripCabangId,
             tanggal: tglSuratJalan,
             tipe: "KELUAR",
+            metodeKas,
             kategori: "SETTLEMENT_TRIP",
             nominal: rekon.totalTunaiDibawa,
-            keterangan: `Total tunai ${trip.nomorSj} (uang jalan ${rekon.uangJalan.toLocaleString("id-ID")} + uang drop ${rekon.komitmenDibawa.toLocaleString("id-ID")}) — realisasi ${rekon.totalRealisasi.toLocaleString("id-ID")}`,
+            keterangan: `Total ${metodeKas === "REKENING" ? "transfer" : "tunai"} ${trip.nomorSj} (uang jalan ${rekon.uangJalan.toLocaleString("id-ID")} + uang drop ${rekon.komitmenDibawa.toLocaleString("id-ID")}) — realisasi ${rekon.totalRealisasi.toLocaleString("id-ID")}`,
             pemberi: "Kas Perusahaan",
             penerima: trip.driver.nama,
             perjalananId: trip.id,
@@ -216,6 +220,7 @@ export async function setujuiSettlement(
             cabangId: tripCabangId,
             tanggal: tglVerifikasi,
             tipe: "MASUK",
+            metodeKas,
             kategori: "SETTLEMENT_TRIP",
             nominal: rekon.selisih,
             keterangan: `Pengembalian sisa uang jalan ${trip.nomorSj}`,
@@ -230,6 +235,7 @@ export async function setujuiSettlement(
             cabangId: tripCabangId,
             tanggal: tglVerifikasi,
             tipe: "KELUAR",
+            metodeKas,
             kategori: "SETTLEMENT_TRIP",
             nominal: nominalReimburse,
             keterangan: `Penggantian kekurangan biaya (reimburse) ${trip.nomorSj}`,

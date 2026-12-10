@@ -2,6 +2,7 @@ import dayjs from "dayjs";
 import { prisma } from "@/lib/db";
 import {
   TZ_WIB,
+  formatWaktuWIB,
   nowWIB,
   parseDateOnlyUTC,
   startOfDayWIB,
@@ -78,7 +79,9 @@ export async function getCustomerRekapBulanan(
   const periode = resolvePeriodeBulanWIB(rawBulan);
 
   const [rows, internalGroup, eksternalGroup] = await Promise.all([
-    prisma.customer.findMany(),
+    prisma.customer.findMany({
+      where: { statusVerifikasi: "DISETUJUI" },
+    }),
     // 1. SJ Internal: WAJIB perjalanan.status === "SELESAI" (sudah diverifikasi Admin)
     //    DAN statusDrop === "TERKIRIM", patokan tanggal = Perjalanan.tanggalBerangkat
     prisma.tujuanPerjalanan.groupBy({
@@ -166,4 +169,79 @@ export async function getCustomerList(
 ): Promise<CustomerDTO[]> {
   const rekap = await getCustomerRekapBulanan(rawBulan);
   return rekap.customers;
+}
+
+export type PendingCustomerDTO = {
+  id: string;
+  kodeCustomer: string;
+  nama: string;
+  wilayah: string;
+  alamat: string;
+  pic: string;
+  telepon: string;
+  sales: string;
+  defaultUangSatpam: number;
+  defaultUangGudang: number;
+  pengajuNama: string;
+  createdAtLabel: string;
+  kunjunganNomor: string | null;
+  kunjunganCatatan: string | null;
+  duplikatMirip: string[];
+};
+
+export async function getPendingCustomersList(): Promise<PendingCustomerDTO[]> {
+  const [pendingRows, existingNames] = await Promise.all([
+    prisma.customer.findMany({
+      where: { statusVerifikasi: "MENUNGGU_VERIFIKASI" },
+      include: {
+        pengaju: { select: { nama: true } },
+        kunjunganSales: {
+          where: { status: "MENUNGGU_VERIFIKASI_CUSTOMER" },
+          select: { nomorKunjungan: true, catatanJadwal: true },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+        },
+      },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.customer.findMany({
+      where: { statusVerifikasi: "DISETUJUI" },
+      select: { nama: true, kodeCustomer: true },
+    }),
+  ]);
+
+  return pendingRows.map((c) => {
+    const key = c.nama.trim().toLowerCase();
+    const tokens = key.split(/\s+/).filter((t) => t.length >= 3);
+    const duplikatMirip = existingNames
+      .filter((ex) => {
+        const exKey = ex.nama.trim().toLowerCase();
+        if (exKey === key || exKey.includes(key) || key.includes(exKey)) return true;
+        if (tokens.length >= 2) {
+          const hit = tokens.filter((t) => exKey.includes(t)).length;
+          return hit >= 2;
+        }
+        return false;
+      })
+      .slice(0, 3)
+      .map((ex) => `${ex.nama} (${ex.kodeCustomer})`);
+
+    return {
+      id: c.id,
+      kodeCustomer: c.kodeCustomer,
+      nama: c.nama,
+      wilayah: c.wilayah,
+      alamat: c.alamat,
+      pic: c.pic ?? "",
+      telepon: c.telepon ?? "",
+      sales: c.sales ?? c.pengaju?.nama ?? "",
+      defaultUangSatpam: Number(c.defaultUangSatpam),
+      defaultUangGudang: Number(c.defaultUangGudang),
+      pengajuNama: c.pengaju?.nama ?? c.sales ?? "Sales",
+      createdAtLabel: formatWaktuWIB(c.createdAt),
+      kunjunganNomor: c.kunjunganSales[0]?.nomorKunjungan ?? null,
+      kunjunganCatatan: c.kunjunganSales[0]?.catatanJadwal ?? null,
+      duplikatMirip,
+    };
+  });
 }

@@ -31,8 +31,16 @@ export async function catatKasManual(input: unknown): Promise<KasActionResult> {
     };
   }
 
-  const { cabangId: requestedCabangId, tanggal, tipe, nominal, pemberi, penerima, keterangan } =
-    parsed.data;
+  const {
+    cabangId: requestedCabangId,
+    tanggal,
+    tipe,
+    metodeKas,
+    nominal,
+    pemberi,
+    penerima,
+    keterangan,
+  } = parsed.data;
   const cabangId = await resolveWriteCabangId(ctx, requestedCabangId);
   const kategori: KategoriKas = tipe === "MASUK" ? "MODAL_MASUK" : "LAIN_LAIN";
 
@@ -43,6 +51,7 @@ export async function catatKasManual(input: unknown): Promise<KasActionResult> {
           cabangId,
           tanggal,
           tipe,
+          metodeKas,
           kategori,
           nominal,
           keterangan,

@@ -1,8 +1,12 @@
 import { requirePagePermission } from "@/lib/auth-guard";
 import { ModuleTabs, TABS_CUSTOMER_SUPPLIER } from "@/components/module-tabs";
 import { nowWIB } from "@/lib/utils/date";
-import { getCustomerRekapBulanan } from "@/modules/customer/queries";
+import {
+  getCustomerRekapBulanan,
+  getPendingCustomersList,
+} from "@/modules/customer/queries";
 import { CustomerTable } from "@/modules/customer/components/customer-table";
+import { VerifikasiCustomerBaruSection } from "@/modules/customer/components/verifikasi-customer-baru";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +17,10 @@ export default async function CustomerPage({
 }) {
   const ctx = await requirePagePermission("customer");
   const sp = await searchParams;
-  const rekap = await getCustomerRekapBulanan(sp.bulan);
+  const [rekap, pendingCustomers] = await Promise.all([
+    getCustomerRekapBulanan(sp.bulan),
+    ctx.isSuperAdmin ? getPendingCustomersList() : Promise.resolve([]),
+  ]);
   const currentYM = nowWIB().format("YYYY-MM");
 
   return (
@@ -25,6 +32,13 @@ export default async function CustomerPage({
         Surat Jalan. Rekap pemakaian Surat Jalan dihitung per bulan (khusus SJ yang
         sudah terverifikasi selesai) dan otomatis mulai dari 0 setiap awal bulan baru.
       </p>
+
+      {ctx.isSuperAdmin && pendingCustomers.length > 0 && (
+        <div className="pt-4">
+          <VerifikasiCustomerBaruSection items={pendingCustomers} />
+        </div>
+      )}
+
       <div className="pt-4">
         <CustomerTable
           data={rekap.customers}

@@ -156,6 +156,7 @@ async function simpanSuratJalan(
           // Klien hanya menampilkan, tidak pernah menentukan (anti-typo).
           kmAwal: kendaraan.odometerSaatIni,
           uangJalan: toMoney(d.uangJalan),
+          metodeUangJalan: d.metodeUangJalan,
           catatan: d.catatan ?? null,
           status: terbit ? ("DITUGASKAN" as const) : ("DRAFT" as const),
         };

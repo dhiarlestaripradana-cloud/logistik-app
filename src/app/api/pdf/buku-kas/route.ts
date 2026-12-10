@@ -19,11 +19,20 @@ export async function GET(req: Request) {
     permission: "kas",
     renderHtml: async (ctx) => {
       const cabangId = resolveCabangScope(ctx, sp.get("cabangId"));
-      const data = await getBukuKas(dari, sampai, cabangId);
+      const rawMetode = sp.get("metodeKas");
+      const metodeKas =
+        rawMetode === "TUNAI" || rawMetode === "REKENING" ? rawMetode : null;
+      const data = await getBukuKas(dari, sampai, cabangId, metodeKas);
       const cabangPart = data.isGabungan ? "Semua-Cabang" : data.cabangLabel;
+      const filterParts = [
+        cabangPart,
+        ...(metodeKas
+          ? [metodeKas === "REKENING" ? "Dompet-Rekening" : "Dompet-Tunai"]
+          : []),
+      ];
       return {
         html: renderBukuKasHtml(data),
-        filename: buildFilterPdfFilename("Buku-Kas", [cabangPart], {
+        filename: buildFilterPdfFilename("Buku-Kas", filterParts, {
           dari,
           sampai,
         }),

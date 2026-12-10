@@ -159,6 +159,7 @@ export type DetailVerifikasiDTO = {
   perKategori: Array<{ kategori: string; total: number }>;
   // Rekonsiliasi (Blueprint 4.5)
   uangJalan: number;
+  metodeUangJalan: "TUNAI" | "REKENING";
   totalTunai: number;
   totalRealisasi: number;
   selisih: number;
@@ -259,6 +260,7 @@ export async function getDetailVerifikasi(
       total,
     })),
     uangJalan: rekon.uangJalan,
+    metodeUangJalan: p.metodeUangJalan,
     totalTunai: rekon.totalTunaiDibawa,
     totalRealisasi: rekon.totalRealisasi,
     selisih: rekon.selisih,

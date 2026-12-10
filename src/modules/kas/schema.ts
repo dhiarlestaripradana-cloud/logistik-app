@@ -2,13 +2,23 @@ import { z } from "zod";
 import { optionalId } from "@/lib/utils/zod";
 
 export const TIPE_KAS = ["MASUK", "KELUAR"] as const;
+export const METODE_KAS = ["TUNAI", "REKENING"] as const;
+export type MetodeKasValue = (typeof METODE_KAS)[number];
 
-// PENYEDERHANAAN (permintaan manajemen): form kas manual kini MURNI
-// 6 field — tanggal, tipe, pemberi, penerima, nominal, keterangan.
+export const METODE_KAS_LABEL: Record<MetodeKasValue, string> = {
+  TUNAI: "Tunai",
+  REKENING: "Transfer (Rekening)",
+};
+
+export const DOMPET_KAS_LABEL: Record<MetodeKasValue, string> = {
+  TUNAI: "Dompet Tunai",
+  REKENING: "Dompet Rekening",
+};
+
+// Form kas manual: tanggal, tipe, metode/dompet, pemberi, penerima, nominal, keterangan.
 // Kolom `kategori` di DB tetap ada (dibutuhkan entri OTOMATIS settlement &
 // operasional), tapi untuk input manual diisi server secara diam-diam:
 //   MASUK  → MODAL_MASUK   |   KELUAR → LAIN_LAIN
-// Admin tidak perlu memikirkannya; otomatisasi kasbon tidak terganggu.
 
 export const kasManualSchema = z.object({
   cabangId: optionalId,
@@ -18,6 +28,11 @@ export const kasManualSchema = z.object({
   tipe: z.enum(TIPE_KAS, {
     errorMap: () => ({ message: "Tipe (Masuk/Keluar) wajib dipilih" }),
   }),
+  metodeKas: z
+    .enum(METODE_KAS, {
+      errorMap: () => ({ message: "Metode (Tunai/Transfer) wajib dipilih" }),
+    })
+    .default("TUNAI"),
   nominal: z.coerce
     .number({ invalid_type_error: "Nominal harus angka" })
     .positive("Nominal harus lebih dari 0"),

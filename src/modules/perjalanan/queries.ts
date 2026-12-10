@@ -61,6 +61,7 @@ export type PerjalananListDTO = {
   daftarNamaTujuan: string[];
   labelDrop: string; // Format: "2 titik: PT Bengkel Maju, PT Sawit"
   uangJalan: number;
+  metodeUangJalan: "TUNAI" | "REKENING";
   status: string;
 };
 
@@ -169,6 +170,7 @@ export async function getPerjalananList(
       daftarNamaTujuan,
       labelDrop,
       uangJalan: Number(p.uangJalan),
+      metodeUangJalan: p.metodeUangJalan,
       status: p.status,
     };
   });
@@ -210,6 +212,7 @@ export type PerjalananDetailDTO = {
   kmAwal: number;
   kmAkhir: number | null;
   uangJalan: number;
+  metodeUangJalan: "TUNAI" | "REKENING";
   totalKomitmen: number; // Σ(satpam+gudang) — estimasi biaya tetap per drop
   catatan: string | null;
   tujuan: TujuanDetailDTO[];
@@ -305,6 +308,7 @@ export async function getPerjalananDetail(
     kmAwal: p.kmAwal,
     kmAkhir: p.kmAkhir,
     uangJalan: Number(p.uangJalan),
+    metodeUangJalan: p.metodeUangJalan,
     totalKomitmen: tujuan.reduce((s, t) => s + t.uangSatpam + t.uangGudang, 0),
     catatan: p.catatan,
     tujuan,
@@ -435,7 +439,15 @@ export async function getFormOptions(include?: {
 //  DANA PENDING (Blueprint 4.5 Step 1) — kasbon di jalan, BELUM potong kas
 // ---------------------------------------------------------------------
 
-export async function getDanaPending(cabangId?: string | null): Promise<number> {
+export type DanaPendingDetailDTO = {
+  tunai: number;
+  rekening: number;
+  total: number;
+};
+
+export async function getDanaPendingDetail(
+  cabangId?: string | null
+): Promise<DanaPendingDetailDTO> {
   const trips = await prisma.perjalanan.findMany({
     where: {
       status: { in: [...STATUS_TRIP_AKTIF] },
@@ -443,16 +455,25 @@ export async function getDanaPending(cabangId?: string | null): Promise<number> 
     },
     select: {
       uangJalan: true,
+      metodeUangJalan: true,
       tujuan: { select: { uangSatpam: true, uangGudang: true } },
     },
   });
-  return trips.reduce(
-    (s, t) =>
-      s +
+  let tunai = 0;
+  let rekening = 0;
+  for (const t of trips) {
+    const nominal =
       Number(t.uangJalan) +
-      t.tujuan.reduce((k, d) => k + Number(d.uangSatpam) + Number(d.uangGudang), 0),
-    0
-  );
+      t.tujuan.reduce((k, d) => k + Number(d.uangSatpam) + Number(d.uangGudang), 0);
+    if (t.metodeUangJalan === "REKENING") rekening += nominal;
+    else tunai += nominal;
+  }
+  return { tunai, rekening, total: tunai + rekening };
+}
+
+export async function getDanaPending(cabangId?: string | null): Promise<number> {
+  const d = await getDanaPendingDetail(cabangId);
+  return d.total;
 }
 
 export async function getTripAktifCount(cabangId?: string | null): Promise<number> {

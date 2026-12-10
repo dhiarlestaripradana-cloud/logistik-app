@@ -1,4 +1,4 @@
-import { Printer, Wallet } from "lucide-react";
+import { Banknote, Landmark, Printer, Wallet } from "lucide-react";
 import {
   hasPermission,
   requirePagePermission,
@@ -8,7 +8,7 @@ import { formatRupiah } from "@/lib/utils/date";
 import { getCabangAktifOptions, getSemuaCabangOptions } from "@/modules/cabang/queries";
 import {
   getArusKasList,
-  getSaldoKas,
+  getSaldoKasDetail,
   getSaldoKasPerCabang,
 } from "@/modules/kas/queries";
 import { periodeDefault } from "@/modules/analitik/queries";
@@ -19,7 +19,12 @@ export const dynamic = "force-dynamic";
 export default async function KasPage({
   searchParams,
 }: {
-  searchParams: Promise<{ dari?: string; sampai?: string; cabangId?: string }>;
+  searchParams: Promise<{
+    dari?: string;
+    sampai?: string;
+    cabangId?: string;
+    metodeKas?: string;
+  }>;
 }) {
   const ctx = await requirePagePermission("kas");
   const sp = await searchParams;
@@ -27,19 +32,25 @@ export default async function KasPage({
   const dari = sp.dari || def.dari;
   const sampai = sp.sampai || def.sampai;
   const scopedCabangId = resolveCabangScope(ctx, sp.cabangId);
+  const metodeKas =
+    sp.metodeKas === "TUNAI" || sp.metodeKas === "REKENING"
+      ? sp.metodeKas
+      : null;
   const canChooseCabang = ctx.cabangId === null;
   const canInputManual = hasPermission(ctx, "kas_manual");
 
-  const [data, saldo, saldoPerCabang, cabangAktif, semuaCabang] = await Promise.all([
-    getArusKasList({ dari, sampai, cabangId: scopedCabangId }),
-    getSaldoKas(scopedCabangId),
-    canChooseCabang ? getSaldoKasPerCabang() : Promise.resolve([]),
-    canChooseCabang ? getCabangAktifOptions() : Promise.resolve([]),
-    canChooseCabang ? getSemuaCabangOptions() : Promise.resolve([]),
-  ]);
+  const [data, saldoDetail, saldoPerCabang, cabangAktif, semuaCabang] =
+    await Promise.all([
+      getArusKasList({ dari, sampai, cabangId: scopedCabangId, metodeKas }),
+      getSaldoKasDetail(scopedCabangId),
+      canChooseCabang ? getSaldoKasPerCabang() : Promise.resolve([]),
+      canChooseCabang ? getCabangAktifOptions() : Promise.resolve([]),
+      canChooseCabang ? getSemuaCabangOptions() : Promise.resolve([]),
+    ]);
 
   const qsObj: Record<string, string> = { dari, sampai };
   if (scopedCabangId) qsObj.cabangId = scopedCabangId;
+  if (metodeKas) qsObj.metodeKas = metodeKas;
   const qs = new URLSearchParams(qsObj).toString();
 
   const selectedCabangNama = scopedCabangId
@@ -57,50 +68,78 @@ export default async function KasPage({
         Buku Kas Umum{selectedCabangNama ? ` — Cabang ${selectedCabangNama}` : ""}
       </h1>
       <p className="text-sm text-slate-500">
-        Ledger terpadu seluruh arus uang per cabang: input manual, potongan otomatis
-        Operasional Kantor, dan settlement trip. Append-only — salah catat dikoreksi
-        dengan jurnal balik, bukan edit/hapus.
+        Ledger terpadu seluruh arus uang per cabang &amp; 2 dompet (Tunai dan Rekening/Transfer):
+        input manual, potongan otomatis Operasional Kantor, dan settlement trip.
       </p>
 
-      <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
-              <Wallet size={20} />
+      <div className="mt-4 space-y-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-white px-4 py-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+              <Banknote size={20} />
             </div>
-            <div>
-              <div className="text-xs text-slate-500">
-                {selectedCabangNama
-                  ? `Saldo Kas Cabang ${selectedCabangNama}`
-                  : "Total Saldo Kas Gabungan"}
+            <div className="min-w-0">
+              <div className="text-xs font-medium text-emerald-700">
+                Dompet Tunai{selectedCabangNama ? ` (${selectedCabangNama})` : ""}
               </div>
-              <div className="text-xl font-semibold text-slate-900">
-                {formatRupiah(saldo)}
+              <div className="truncate text-lg font-semibold text-slate-900">
+                {formatRupiah(saldoDetail.tunai)}
               </div>
             </div>
           </div>
 
-          {canChooseCabang && !scopedCabangId && saldoPerCabang.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {saldoPerCabang.map((c) => (
-                <div
-                  key={c.cabangId}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5"
-                >
-                  <div className="text-[11px] font-medium text-slate-500">
-                    Kas {c.nama}
-                  </div>
-                  <div className="text-sm font-semibold text-slate-800">
-                    {formatRupiah(c.saldo)}
-                  </div>
-                </div>
-              ))}
+          <div className="flex items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
+              <Landmark size={20} />
             </div>
-          )}
+            <div className="min-w-0">
+              <div className="text-xs font-medium text-blue-700">
+                Dompet Rekening{selectedCabangNama ? ` (${selectedCabangNama})` : ""}
+              </div>
+              <div className="truncate text-lg font-semibold text-slate-900">
+                {formatRupiah(saldoDetail.rekening)}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-200 text-slate-800">
+              <Wallet size={20} />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-medium text-slate-600">
+                {selectedCabangNama
+                  ? `Total Kas ${selectedCabangNama}`
+                  : "Total Saldo Gabungan"}
+              </div>
+              <div className="truncate text-lg font-semibold text-slate-900">
+                {formatRupiah(saldoDetail.total)}
+              </div>
+            </div>
+          </div>
         </div>
 
-        {/* Filter periode + cabang + cetak resmi */}
-        <form method="GET" className="flex flex-wrap items-end gap-2">
+        {canChooseCabang && !scopedCabangId && saldoPerCabang.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {saldoPerCabang.map((c) => (
+              <div
+                key={c.cabangId}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5"
+              >
+                <div className="text-[11px] font-semibold text-slate-600">
+                  Kas {c.nama}: {formatRupiah(c.saldo)}
+                </div>
+                <div className="mt-0.5 text-[11px] text-slate-500">
+                  Tunai {formatRupiah(c.saldoTunai)} · Rekening{" "}
+                  {formatRupiah(c.saldoRekening)}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Filter periode + cabang + dompet + cetak resmi */}
+        <form method="GET" className="flex flex-wrap items-end gap-2 pt-1">
           {canChooseCabang && (
             <div className="w-44">
               <label
@@ -125,6 +164,25 @@ export default async function KasPage({
               </select>
             </div>
           )}
+          <div className="w-44">
+            <label
+              htmlFor="metodeKas"
+              className="mb-1 block text-xs font-medium text-slate-500"
+            >
+              Dompet / Metode
+            </label>
+            <select
+              suppressHydrationWarning
+              id="metodeKas"
+              name="metodeKas"
+              defaultValue={metodeKas ?? ""}
+              className={inputCls}
+            >
+              <option value="">Semua Dompet</option>
+              <option value="TUNAI">Dompet Tunai</option>
+              <option value="REKENING">Dompet Rekening</option>
+            </select>
+          </div>
           <div>
             <label htmlFor="dari" className="mb-1 block text-xs font-medium text-slate-500">
               Dari

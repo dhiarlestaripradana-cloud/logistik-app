@@ -6,6 +6,7 @@ export type OperasionalDTO = {
   cabangId: string | null;
   cabangNama: string;
   tanggal: string;
+  metodeKas: "TUNAI" | "REKENING";
   keterangan: string;
   jumlah: number;
   hargaSatuan: number;
@@ -22,7 +23,7 @@ export async function getOperasionalList(
     where: cabangId ? { cabangId } : undefined,
     include: {
       cabang: { select: { nama: true } },
-      arusKas: { select: { nomorRef: true, penerima: true } },
+      arusKas: { select: { nomorRef: true, penerima: true, metodeKas: true } },
       user: { select: { nama: true } },
     },
     orderBy: { createdAt: "desc" },
@@ -33,6 +34,7 @@ export async function getOperasionalList(
     cabangId: o.cabangId,
     cabangNama: o.cabang?.nama ?? "Bekasi",
     tanggal: formatTanggalID(o.tanggal),
+    metodeKas: o.metodeKas ?? o.arusKas.metodeKas ?? "TUNAI",
     keterangan: o.keterangan,
     jumlah: Number(o.jumlah),
     hargaSatuan: Number(o.hargaSatuan),
@@ -43,4 +45,4 @@ export async function getOperasionalList(
   }));
 }
 
-export { getSaldoKas } from "@/modules/kas/queries";
+export { getSaldoKas, getSaldoKasDetail } from "@/modules/kas/queries";

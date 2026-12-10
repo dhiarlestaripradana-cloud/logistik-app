@@ -140,7 +140,18 @@ export function PerjalananTable({
     {
       accessorKey: "uangJalan",
       header: "Uang Jalan",
-      cell: ({ row }) => formatRupiah(row.original.uangJalan),
+      cell: ({ row }) => (
+        <div>
+          <div className="font-medium">{formatRupiah(row.original.uangJalan)}</div>
+          <div className="mt-0.5">
+            {row.original.metodeUangJalan === "REKENING" ? (
+              <Badge level="BIRU">Transfer</Badge>
+            ) : (
+              <Badge level="HIJAU">Tunai</Badge>
+            )}
+          </div>
+        </div>
+      ),
     },
     {
       accessorKey: "status",

@@ -1,7 +1,6 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type MetodeKas } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { formatTanggalID, parseDateOnlyUTC, toMoney } from "@/lib/utils/date";
-import { ORDER_KAS_TERBARU } from "./ledger";
 
 export type ArusKasDTO = {
   id: string;
@@ -10,6 +9,7 @@ export type ArusKasDTO = {
   cabangNama: string;
   tanggal: string;
   tipe: "MASUK" | "KELUAR";
+  metodeKas: "TUNAI" | "REKENING";
   kategori: string;
   nominal: number;
   keterangan: string;
@@ -24,6 +24,7 @@ export type FilterKas = {
   dari?: string;
   sampai?: string;
   cabangId?: string | null;
+  metodeKas?: MetodeKas | null;
 };
 
 const rentangTanggal = (f?: FilterKas): Prisma.ArusKasWhereInput => ({
@@ -36,6 +37,7 @@ const rentangTanggal = (f?: FilterKas): Prisma.ArusKasWhereInput => ({
       }
     : {}),
   ...(f?.cabangId ? { cabangId: f.cabangId } : {}),
+  ...(f?.metodeKas ? { metodeKas: f.metodeKas } : {}),
 });
 
 // =====================================================================
@@ -95,6 +97,7 @@ export async function getArusKasList(filter?: FilterKas): Promise<ArusKasDTO[]> 
           by: ["tipe"],
           where: {
             ...(filter?.cabangId ? { cabangId: filter.cabangId } : {}),
+            ...(filter?.metodeKas ? { metodeKas: filter.metodeKas } : {}),
             tanggal: { lt: dariDate },
             nominal: { gt: 0 },
           },
@@ -135,6 +138,7 @@ export async function getArusKasList(filter?: FilterKas): Promise<ArusKasDTO[]> 
       cabangNama: r.cabang?.nama ?? "Bekasi",
       tanggal: formatTanggalID(r.tanggal),
       tipe: r.tipe,
+      metodeKas: r.metodeKas,
       kategori: r.kategori,
       nominal: nom,
       keterangan: r.keterangan,
@@ -151,60 +155,107 @@ export async function getArusKasList(filter?: FilterKas): Promise<ArusKasDTO[]> 
   return chronological.reverse();
 }
 
+export type SaldoDompetDTO = {
+  tunai: number;
+  rekening: number;
+  total: number;
+};
+
 export type SaldoPerCabangDTO = {
   cabangId: string;
   kode: string;
   nama: string;
   saldo: number;
+  saldoTunai: number;
+  saldoRekening: number;
 };
 
 /**
- * Mengambil saldo terkini per cabang (hanya cabang aktif + cabang yg punya saldo).
+ * Mengambil rincian saldo Dompet Tunai, Dompet Rekening, dan Total (per cabang / gabungan).
  */
-export async function getSaldoKasPerCabang(): Promise<SaldoPerCabangDTO[]> {
-  const cabangs = await prisma.cabang.findMany({
-    orderBy: { createdAt: "asc" },
-    select: { id: true, kode: true, nama: true, isActive: true },
+export async function getSaldoKasDetail(
+  cabangId?: string | null
+): Promise<SaldoDompetDTO> {
+  const agg = await prisma.arusKas.groupBy({
+    by: ["tipe", "metodeKas"],
+    where: cabangId ? { cabangId } : undefined,
+    _sum: { nominal: true },
   });
 
-  const hasil = await Promise.all(
-    cabangs.map(async (c) => {
-      const last = await prisma.arusKas.findFirst({
-        where: { cabangId: c.id },
-        orderBy: ORDER_KAS_TERBARU,
-        select: { saldoSesudah: true },
-      });
+  let tunai = 0;
+  let rekening = 0;
+  for (const g of agg) {
+    const val = Number(g._sum.nominal ?? 0);
+    const delta = g.tipe === "MASUK" ? val : -val;
+    if (g.metodeKas === "REKENING") rekening += delta;
+    else tunai += delta;
+  }
+
+  tunai = toMoney(tunai);
+  rekening = toMoney(rekening);
+  return { tunai, rekening, total: toMoney(tunai + rekening) };
+}
+
+/**
+ * Mengambil saldo terkini per cabang (termasuk pecahan Tunai & Rekening).
+ */
+export async function getSaldoKasPerCabang(): Promise<SaldoPerCabangDTO[]> {
+  const [cabangs, agg] = await Promise.all([
+    prisma.cabang.findMany({
+      orderBy: { createdAt: "asc" },
+      select: { id: true, kode: true, nama: true, isActive: true },
+    }),
+    prisma.arusKas.groupBy({
+      by: ["cabangId", "tipe", "metodeKas"],
+      _sum: { nominal: true },
+    }),
+  ]);
+
+  const mapSaldo = new Map<string, { tunai: number; rekening: number }>();
+  for (const g of agg) {
+    if (!g.cabangId) continue;
+    const cur = mapSaldo.get(g.cabangId) ?? { tunai: 0, rekening: 0 };
+    const val = Number(g._sum.nominal ?? 0);
+    const delta = g.tipe === "MASUK" ? val : -val;
+    if (g.metodeKas === "REKENING") cur.rekening += delta;
+    else cur.tunai += delta;
+    mapSaldo.set(g.cabangId, cur);
+  }
+
+  return cabangs
+    .map((c) => {
+      const s = mapSaldo.get(c.id) ?? { tunai: 0, rekening: 0 };
+      const saldoTunai = toMoney(s.tunai);
+      const saldoRekening = toMoney(s.rekening);
+      const saldo = toMoney(saldoTunai + saldoRekening);
       return {
         cabangId: c.id,
         kode: c.kode,
         nama: c.nama,
         isActive: c.isActive,
-        saldo: last ? Number(last.saldoSesudah) : 0,
+        saldo,
+        saldoTunai,
+        saldoRekening,
       };
     })
-  );
-
-  return hasil
     .filter((x) => x.isActive || x.saldo !== 0)
-    .map(({ cabangId, kode, nama, saldo }) => ({ cabangId, kode, nama, saldo }));
+    .map(({ cabangId, kode, nama, saldo, saldoTunai, saldoRekening }) => ({
+      cabangId,
+      kode,
+      nama,
+      saldo,
+      saldoTunai,
+      saldoRekening,
+    }));
 }
 
 /**
- * Jika `cabangId` diberikan → saldo cabang tersebut.
+ * Jika `cabangId` diberikan → total saldo cabang tersebut.
  * Jika `cabangId` null/undefined → total saldo gabungan seluruh cabang.
  */
 export async function getSaldoKas(cabangId?: string | null): Promise<number> {
-  if (cabangId) {
-    const last = await prisma.arusKas.findFirst({
-      where: { cabangId },
-      orderBy: ORDER_KAS_TERBARU,
-      select: { saldoSesudah: true },
-    });
-    return last ? Number(last.saldoSesudah) : 0;
-  }
-
-  const perCabang = await getSaldoKasPerCabang();
-  return toMoney(perCabang.reduce((sum, c) => sum + c.saldo, 0));
+  const detail = await getSaldoKasDetail(cabangId);
+  return detail.total;
 }
 
 export type BukuKasDTO = {
@@ -212,6 +263,8 @@ export type BukuKasDTO = {
   periodeSampai: string;
   cabangLabel: string;
   isGabungan: boolean;
+  metodeKas: "TUNAI" | "REKENING" | null;
+  metodeLabel: string;
   saldoAwal: number;
   totalMasuk: number;
   totalKeluar: number;
@@ -225,11 +278,20 @@ export type BukuKasDTO = {
 export async function getBukuKas(
   dari: string,
   sampai: string,
-  cabangId?: string | null
+  cabangId?: string | null,
+  metodeKas?: MetodeKas | null
 ): Promise<BukuKasDTO> {
   const dariDate = parseDateOnlyUTC(dari);
   const sampaiDate = parseDateOnlyUTC(sampai);
   const isGabungan = !cabangId;
+  const metodeNorm: "TUNAI" | "REKENING" | null =
+    metodeKas === "TUNAI" || metodeKas === "REKENING" ? metodeKas : null;
+  const metodeLabel =
+    metodeNorm === "TUNAI"
+      ? "Dompet Tunai"
+      : metodeNorm === "REKENING"
+        ? "Dompet Rekening (Transfer)"
+        : "Semua Dompet (Tunai & Rekening)";
 
   let cabangLabel = "Semua Cabang (Gabungan)";
   if (cabangId) {
@@ -247,6 +309,7 @@ export async function getBukuKas(
       by: ["tipe"],
       where: {
         ...(cabangId ? { cabangId } : {}),
+        ...(metodeNorm ? { metodeKas: metodeNorm } : {}),
         tanggal: { lt: dariDate },
         nominal: { gt: 0 },
       },
@@ -255,6 +318,7 @@ export async function getBukuKas(
     prisma.arusKas.findMany({
       where: {
         ...(cabangId ? { cabangId } : {}),
+        ...(metodeNorm ? { metodeKas: metodeNorm } : {}),
         tanggal: { gte: dariDate, lte: sampaiDate },
         nominal: { gt: 0 },
       },
@@ -288,6 +352,7 @@ export async function getBukuKas(
       cabangNama: r.cabang?.nama ?? "Bekasi",
       tanggal: formatTanggalID(r.tanggal),
       tipe: r.tipe,
+      metodeKas: r.metodeKas,
       kategori: r.kategori,
       nominal: nom,
       keterangan: r.keterangan,
@@ -306,6 +371,8 @@ export async function getBukuKas(
     periodeSampai: sampai,
     cabangLabel,
     isGabungan,
+    metodeKas: metodeNorm,
+    metodeLabel,
     saldoAwal,
     ...rekap,
     rows,

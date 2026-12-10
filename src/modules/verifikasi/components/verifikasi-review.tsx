@@ -121,8 +121,17 @@ export function VerifikasiReview({ d }: { d: DetailVerifikasiDTO }) {
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-400">
             Kasbon &amp; Komitmen (dibuat admin)
           </h2>
-          <div className="mb-3 flex justify-between rounded-lg bg-slate-50 px-3 py-2 text-sm">
-            <span className="text-slate-500">Uang Jalan dibawa driver</span>
+          <div className="mb-3 flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-sm">
+            <div>
+              <span className="text-slate-500">Uang Jalan dibawa driver</span>
+              <div className="mt-0.5">
+                {d.metodeUangJalan === "REKENING" ? (
+                  <Badge level="BIRU">Transfer (Dompet Rekening)</Badge>
+                ) : (
+                  <Badge level="HIJAU">Tunai (Dompet Tunai)</Badge>
+                )}
+              </div>
+            </div>
             <span className="font-bold">{formatRupiah(d.uangJalan)}</span>
           </div>
           <table className="w-full text-sm">

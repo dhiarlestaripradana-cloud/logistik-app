@@ -24,8 +24,15 @@ export async function catatPengeluaranOperasional(
   const parsed = operasionalSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.errors[0].message };
 
-  const { cabangId: requestedCabangId, tanggal, keterangan, penerima, jumlah, hargaSatuan } =
-    parsed.data;
+  const {
+    cabangId: requestedCabangId,
+    tanggal,
+    metodeKas,
+    keterangan,
+    penerima,
+    jumlah,
+    hargaSatuan,
+  } = parsed.data;
   const cabangId = await resolveWriteCabangId(ctx, requestedCabangId);
   const totalHarga = toMoney(jumlah * hargaSatuan);
 
@@ -36,6 +43,7 @@ export async function catatPengeluaranOperasional(
           cabangId,
           tanggal,
           tipe: "KELUAR",
+          metodeKas,
           kategori: "OPERASIONAL_LAIN",
           nominal: totalHarga,
           keterangan,
@@ -53,6 +61,7 @@ export async function catatPengeluaranOperasional(
             jumlah,
             hargaSatuan,
             totalHarga,
+            metodeKas,
             arusKasId: kas.id,
           },
         });

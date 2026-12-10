@@ -264,43 +264,70 @@ export function SalesCheckinClient({
   };
 
   if (kunjungan.status !== "TERJADWAL") {
+    const isMenungguCustomer =
+      kunjungan.status === "MENUNGGU_VERIFIKASI_CUSTOMER";
+    const isMenungguBatal = kunjungan.status === "MENUNGGU_VERIFIKASI_BATAL";
     return (
       <div className="space-y-4">
         <Link
-          href="/sales/riwayat"
+          href={isMenungguCustomer ? "/sales" : "/sales/riwayat"}
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700"
         >
-          <ArrowLeft size={14} /> Kembali ke Riwayat
+          <ArrowLeft size={14} />{" "}
+          {isMenungguCustomer ? "Kembali ke Jadwal" : "Kembali ke Riwayat"}
         </Link>
         <div
           className={cn(
             "rounded-2xl border p-5 text-center",
-            kunjungan.status === "MENUNGGU_VERIFIKASI_BATAL"
+            isMenungguCustomer || isMenungguBatal
               ? "border-amber-200 bg-amber-50"
-              : "border-emerald-200 bg-emerald-50"
+              : kunjungan.status === "DIBATALKAN"
+                ? "border-red-200 bg-red-50"
+                : "border-emerald-200 bg-emerald-50"
           )}
         >
-          <CheckCircle2
-            size={32}
-            className={cn(
-              "mx-auto",
-              kunjungan.status === "MENUNGGU_VERIFIKASI_BATAL"
-                ? "text-amber-600"
-                : "text-emerald-600"
-            )}
-          />
+          {isMenungguCustomer ? (
+            <AlertCircle size={32} className="mx-auto text-amber-600" />
+          ) : (
+            <CheckCircle2
+              size={32}
+              className={cn(
+                "mx-auto",
+                isMenungguBatal
+                  ? "text-amber-600"
+                  : kunjungan.status === "DIBATALKAN"
+                    ? "text-red-600"
+                    : "text-emerald-600"
+              )}
+            />
+          )}
           <div className="mt-2 text-sm font-bold text-slate-900">
-            {kunjungan.status === "MENUNGGU_VERIFIKASI_BATAL"
-              ? "Pengajuan Batal Sedang Diverifikasi Super Admin"
-              : kunjungan.status === "DIBATALKAN"
-                ? "Kunjungan Dibatalkan"
-                : "Laporan Kunjungan Sudah Terkirim"}
+            {isMenungguCustomer
+              ? "Customer Baru Menunggu Verifikasi Super Admin"
+              : isMenungguBatal
+                ? "Pengajuan Batal Sedang Diverifikasi Super Admin"
+                : kunjungan.status === "DIBATALKAN"
+                  ? "Kunjungan Dibatalkan"
+                  : "Laporan Kunjungan Sudah Terkirim"}
           </div>
           <p className="mt-1 text-xs text-slate-700">
-            {kunjungan.status === "MENUNGGU_VERIFIKASI_BATAL"
-              ? "Pantau keputusan Super Admin di halaman Riwayat."
-              : "Data absen & laporan terkunci agar audit lapangan tetap akurat."}
+            {isMenungguCustomer
+              ? `Data customer "${kunjungan.customerNama}" sudah dikirim ke Super Admin. Setelah disetujui (OK), form absen GPS & foto akan langsung terbuka.`
+              : isMenungguBatal
+                ? "Pantau keputusan Super Admin di halaman Riwayat."
+                : kunjungan.catatanVerifikasi
+                  ? kunjungan.catatanVerifikasi
+                  : "Data absen & laporan terkunci agar audit lapangan tetap akurat."}
           </p>
+          {isMenungguCustomer && (
+            <button
+              type="button"
+              onClick={() => router.refresh()}
+              className="mt-4 inline-flex items-center justify-center rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white shadow-sm active:scale-95"
+            >
+              Cek Status Verifikasi (Refresh)
+            </button>
+          )}
         </div>
       </div>
     );

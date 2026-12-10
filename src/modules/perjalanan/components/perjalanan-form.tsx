@@ -488,22 +488,39 @@ export function PerjalananForm({
           Uang Jalan (Kasbon) &amp; Ringkasan
         </h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="min-w-0">
-            <Label htmlFor="uangJalan">Uang Jalan Dibawa Driver (Rp)</Label>
-            <Input
-              id="uangJalan"
-              name="uangJalan"
-              type="number"
-              inputMode="decimal"
-              step="any"
-              min={0}
-              defaultValue={initial?.uangJalan ?? 0}
-              placeholder="0 — kosongkan bila driver tidak minta kasbon"
-            />
-            <p className="mt-1 text-xs text-slate-400">
-              Boleh 0. Uang drop (satpam + gudang) tetap dihitung terpisah dan
-              tetap masuk Dana Pending.
-            </p>
+          <div className="space-y-3 min-w-0">
+            <div>
+              <Label htmlFor="uangJalan">Uang Jalan Dibawa Driver (Rp)</Label>
+              <Input
+                id="uangJalan"
+                name="uangJalan"
+                type="number"
+                inputMode="decimal"
+                step="any"
+                min={0}
+                defaultValue={initial?.uangJalan ?? 0}
+                placeholder="0 — kosongkan bila driver tidak minta kasbon"
+              />
+              <p className="mt-1 text-xs text-slate-400">
+                Boleh 0. Uang drop (satpam + gudang) tetap dihitung terpisah dan
+                tetap masuk Dana Pending.
+              </p>
+            </div>
+            <div>
+              <Label htmlFor="metodeUangJalan">Metode Pemberian Uang ke Driver *</Label>
+              <Select
+                id="metodeUangJalan"
+                name="metodeUangJalan"
+                defaultValue={initial?.metodeUangJalan ?? "TUNAI"}
+                required
+              >
+                <option value="TUNAI">Tunai (Dompet Tunai)</option>
+                <option value="REKENING">Transfer (Dompet Rekening)</option>
+              </Select>
+              <p className="mt-1 text-xs text-slate-400">
+                Menentukan dompet (Tunai / Rekening) yang dipotong saat verifikasi settlement.
+              </p>
+            </div>
           </div>
           <div className="rounded-lg bg-slate-50 p-4 text-sm">
             <div className="flex justify-between">

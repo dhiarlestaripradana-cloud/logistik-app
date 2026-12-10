@@ -108,6 +108,17 @@ enum TipeKas {
   KELUAR
 }
 
+enum MetodeKas {
+  TUNAI
+  REKENING
+}
+
+enum StatusVerifikasiCustomer {
+  DISETUJUI
+  MENUNGGU_VERIFIKASI
+  DITOLAK
+}
+
 enum KategoriKas {
   MODAL_MASUK
   SETTLEMENT_TRIP
@@ -150,6 +161,7 @@ enum StatusKunjunganSales {
   NEGO_DITOLAK
   DIBATALKAN
   MENUNGGU_VERIFIKASI_BATAL
+  MENUNGGU_VERIFIKASI_CUSTOMER
 }
 
 enum SumberJadwalSales {
@@ -209,10 +221,12 @@ model User {
   perjalananDrive Perjalanan[]          @relation("DriverPerjalanan")
   perjalananBuat  Perjalanan[]          @relation("AdminPembuat")
   perjalananVerif Perjalanan[]          @relation("Verifikator")
-  kunjunganSales  KunjunganSales[]      @relation("SalesKunjungan")
-  kunjunganBuat   KunjunganSales[]      @relation("PembuatKunjunganSales")
-  kunjunganVerif  KunjunganSales[]      @relation("VerifikatorKunjunganSales")
-  arusKas         ArusKas[]
+  kunjunganSales   KunjunganSales[]      @relation("SalesKunjungan")
+  kunjunganBuat    KunjunganSales[]      @relation("PembuatKunjunganSales")
+  kunjunganVerif   KunjunganSales[]      @relation("VerifikatorKunjunganSales")
+  customerDiajukan Customer[]            @relation("PengajuCustomer")
+  customerVerif    Customer[]            @relation("VerifikatorCustomer")
+  arusKas          ArusKas[]
   operasionalLain OperasionalLain[]
   sjEksternal     SuratJalanEksternal[]
 
@@ -312,26 +326,34 @@ model Kendaraan {
 // ------------------------- 4. CUSTOMERS -------------------------
 
 model Customer {
-  id                String   @id @default(uuid())
-  kodeCustomer      String   @unique @map("kode_customer") @db.VarChar(30)
-  nama              String   @db.VarChar(150)
-  alamat            String   @db.Text
-  wilayah           String   @db.VarChar(100)
-  sales             String?  @db.VarChar(100)
-  telepon           String?  @db.VarChar(20)
-  pic               String?  @db.VarChar(100)
-  defaultUangSatpam Decimal  @default(0) @map("default_uang_satpam") @db.Decimal(12, 2)
-  defaultUangGudang Decimal  @default(0) @map("default_uang_gudang") @db.Decimal(12, 2)
-  isActive          Boolean  @default(true) @map("is_active")
-  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                String                   @id @default(uuid())
+  kodeCustomer      String                   @unique @map("kode_customer") @db.VarChar(30)
+  nama              String                   @db.VarChar(150)
+  alamat            String                   @db.Text
+  wilayah           String                   @db.VarChar(100)
+  sales             String?                  @db.VarChar(100)
+  telepon           String?                  @db.VarChar(20)
+  pic               String?                  @db.VarChar(100)
+  defaultUangSatpam Decimal                  @default(0) @map("default_uang_satpam") @db.Decimal(12, 2)
+  defaultUangGudang Decimal                  @default(0) @map("default_uang_gudang") @db.Decimal(12, 2)
+  isActive          Boolean                  @default(true) @map("is_active")
+  statusVerifikasi  StatusVerifikasiCustomer @default(DISETUJUI) @map("status_verifikasi")
+  diajukanOlehId    String?                  @map("diajukan_oleh_id")
+  verifiedBy        String?                  @map("verified_by")
+  verifiedAt        DateTime?                @map("verified_at") @db.Timestamptz(6)
+  catatanVerifikasi String?                  @map("catatan_verifikasi") @db.Text
+  createdAt         DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  pengaju        User?                 @relation("PengajuCustomer", fields: [diajukanOlehId], references: [id], onDelete: SetNull)
+  verifikator    User?                 @relation("VerifikatorCustomer", fields: [verifiedBy], references: [id], onDelete: SetNull)
   tujuan         TujuanPerjalanan[]
   sjEksternal    SuratJalanEksternal[]
   kunjunganSales KunjunganSales[]
 
   @@index([isActive])
   @@index([wilayah])
+  @@index([statusVerifikasi])
   @@map("customers")
 }
 
@@ -350,6 +372,7 @@ model Perjalanan {
   kmAwal            Int              @map("km_awal")
   kmAkhir           Int?             @map("km_akhir")
   uangJalan         Decimal          @map("uang_jalan") @db.Decimal(14, 2)
+  metodeUangJalan   MetodeKas        @default(TUNAI) @map("metode_uang_jalan")
   status            StatusPerjalanan @default(DRAFT)
   totalRealisasi    Decimal?         @map("total_realisasi") @db.Decimal(14, 2)
   selisih           Decimal?         @db.Decimal(14, 2)
@@ -469,6 +492,7 @@ model ArusKas {
   cabangId     String?     @map("cabang_id")
   tanggal      DateTime    @db.Date
   tipe         TipeKas
+  metodeKas    MetodeKas   @default(TUNAI) @map("metode_kas")
   kategori     KategoriKas
   nominal      Decimal     @db.Decimal(14, 2)
   keterangan   String      @db.Text
@@ -487,6 +511,7 @@ model ArusKas {
   @@index([tanggal])
   @@index([kategori])
   @@index([cabangId])
+  @@index([cabangId, metodeKas])
   @@map("arus_kas")
 }
 
@@ -509,10 +534,11 @@ model OperasionalLain {
   tanggal     DateTime @db.Date
   userId      String   @map("user_id")
   keterangan  String   @db.Text
-  jumlah      Decimal  @db.Decimal(10, 2)
-  hargaSatuan Decimal  @map("harga_satuan") @db.Decimal(12, 2)
-  totalHarga  Decimal  @map("total_harga") @db.Decimal(14, 2)
-  arusKasId   String   @unique @map("arus_kas_id")
+  jumlah      Decimal   @db.Decimal(10, 2)
+  hargaSatuan Decimal   @map("harga_satuan") @db.Decimal(12, 2)
+  totalHarga  Decimal   @map("total_harga") @db.Decimal(14, 2)
+  metodeKas   MetodeKas @default(TUNAI) @map("metode_kas")
+  arusKasId   String    @unique @map("arus_kas_id")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   cabang  Cabang? @relation(fields: [cabangId], references: [id], onDelete: Restrict)

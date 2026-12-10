@@ -27,6 +27,8 @@ import { Select } from "@/components/ui/select";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Textarea } from "@/components/ui/textarea";
 import type { SalesOptionDTO } from "@/modules/sales-user/queries";
+import type { PendingCustomerDTO } from "@/modules/customer/queries";
+import { VerifikasiCustomerBaruSection } from "@/modules/customer/components/verifikasi-customer-baru";
 import {
   batalkanJadwalSales,
   buatJadwalSalesBatch,
@@ -54,7 +56,11 @@ function badgeKategoriCls(k: KategoriKunjungan) {
 function badgeStatusCls(s: KunjunganSalesDTO["status"]) {
   if (s === "SELESAI" || s === "NEGO_DISETUJUI")
     return "bg-emerald-50 text-emerald-700 border-emerald-200";
-  if (s === "MENUNGGU_VERIFIKASI_NEGO" || s === "MENUNGGU_VERIFIKASI_BATAL")
+  if (
+    s === "MENUNGGU_VERIFIKASI_NEGO" ||
+    s === "MENUNGGU_VERIFIKASI_BATAL" ||
+    s === "MENUNGGU_VERIFIKASI_CUSTOMER"
+  )
     return "bg-amber-50 text-amber-800 border-amber-300";
   if (s === "NEGO_DITOLAK" || s === "DIBATALKAN")
     return "bg-red-50 text-red-700 border-red-200";
@@ -616,6 +622,7 @@ function VerifikasiBatalCard({
 export function KunjunganSalesAdmin({
   initialTab,
   kunjunganList,
+  pendingCustomers = [],
   salesList,
   customers,
   penawaranList,
@@ -626,6 +633,7 @@ export function KunjunganSalesAdmin({
 }: {
   initialTab: "monitoring" | "verifikasi";
   kunjunganList: KunjunganSalesDTO[];
+  pendingCustomers?: PendingCustomerDTO[];
   salesList: SalesOptionDTO[];
   customers: OpsiCustomerSalesDTO[];
   penawaranList: OpsiPenawaranCustomerDTO[];
@@ -681,9 +689,9 @@ export function KunjunganSalesAdmin({
     [kunjunganList]
   );
 
-  // Admin hanya melihat antrean Verifikasi Batal; Super Admin melihat Nego + Batal
+  // Admin hanya melihat antrean Verifikasi Batal; Super Admin melihat Customer Baru + Nego + Batal
   const totalAntrianVerif = isSuperAdmin
-    ? antrianNego.length + antrianBatal.length
+    ? pendingCustomers.length + antrianNego.length + antrianBatal.length
     : antrianBatal.length;
 
   const customerOptions = useMemo(
@@ -836,7 +844,9 @@ export function KunjunganSalesAdmin({
             )}
           >
             <AlertTriangle size={15} />
-            {isSuperAdmin ? "Verifikasi (Nego & Batal)" : "Verifikasi Batal"}
+            {isSuperAdmin
+              ? "Verifikasi (Customer, Nego & Batal)"
+              : "Verifikasi Batal"}
             {totalAntrianVerif > 0 && (
               <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">
                 {totalAntrianVerif}
@@ -865,11 +875,15 @@ export function KunjunganSalesAdmin({
           {totalAntrianVerif === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center text-sm text-slate-400">
               {isSuperAdmin
-                ? "✅ Tidak ada pengajuan negosiasi harga maupun pembatalan kunjungan yang menunggu verifikasi."
+                ? "✅ Tidak ada pengajuan customer baru, negosiasi harga, maupun pembatalan kunjungan yang menunggu verifikasi."
                 : "✅ Tidak ada pengajuan pembatalan kunjungan yang menunggu verifikasi."}
             </div>
           ) : (
             <>
+              {isSuperAdmin && pendingCustomers.length > 0 && (
+                <VerifikasiCustomerBaruSection items={pendingCustomers} />
+              )}
+
               {antrianBatal.length > 0 && (
                 <div className="space-y-3">
                   <h2 className="text-sm font-bold uppercase tracking-wide text-red-800">

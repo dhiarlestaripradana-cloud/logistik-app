@@ -57,6 +57,7 @@ export type KunjunganSalesDTO = {
     | "NEGO_DISETUJUI"
     | "NEGO_DITOLAK"
     | "MENUNGGU_VERIFIKASI_BATAL"
+    | "MENUNGGU_VERIFIKASI_CUSTOMER"
     | "DIBATALKAN";
   checkinAtLabel: string | null;
   latitude: number | null;
@@ -320,10 +321,12 @@ export async function getKunjunganSalesList(
 
 export async function getKunjunganForSalesMobile(salesId: string) {
   const all = await getKunjunganSalesList({ salesId }, false);
+  const isJadwalAktif = (s: KunjunganSalesDTO["status"]) =>
+    s === "TERJADWAL" || s === "MENUNGGU_VERIFIKASI_CUSTOMER";
   const jadwalAktif = all
-    .filter((k) => k.status === "TERJADWAL")
+    .filter((k) => isJadwalAktif(k.status))
     .sort((a, b) => a.tanggalJadwalISO.localeCompare(b.tanggalJadwalISO));
-  const riwayat = all.filter((k) => k.status !== "TERJADWAL");
+  const riwayat = all.filter((k) => !isJadwalAktif(k.status));
   return { jadwalAktif, riwayat };
 }
 
@@ -373,7 +376,7 @@ export async function getOpsiKunjunganSales(): Promise<{
 }> {
   const [customers, penawaranRows, produkRows, bahanRows] = await Promise.all([
     prisma.customer.findMany({
-      where: { isActive: true },
+      where: { isActive: true, statusVerifikasi: "DISETUJUI" },
       select: {
         id: true,
         kodeCustomer: true,

@@ -198,7 +198,8 @@ export function SalesRiwayatClient({
                     k.status === "SELESAI" || k.status === "NEGO_DISETUJUI"
                       ? "bg-emerald-100 text-emerald-800"
                       : k.status === "MENUNGGU_VERIFIKASI_NEGO" ||
-                          k.status === "MENUNGGU_VERIFIKASI_BATAL"
+                          k.status === "MENUNGGU_VERIFIKASI_BATAL" ||
+                          k.status === "MENUNGGU_VERIFIKASI_CUSTOMER"
                         ? "bg-amber-100 text-amber-800"
                         : "bg-red-100 text-red-700"
                   )}

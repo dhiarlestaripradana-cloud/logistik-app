@@ -10,21 +10,18 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils/cn";
 import { catatKasManual, type KasActionResult } from "../actions";
-import { TIPE_KAS } from "../schema";
+import { METODE_KAS, TIPE_KAS } from "../schema";
 import type { CabangOption } from "@/modules/cabang/queries";
 
 // =====================================================================
-//  FORM KAS MANUAL — pure in/out, 6 field.
-//  Pola sama dengan form Driver (pelajaran revisi UAT):
-//   1) payload OBJEK langsung ke Server Action (bukan FormData)
-//   2) semua field controlled → gagal simpan TIDAK mereset ketikan
-//   3) fieldErrors dari server tampil TEPAT di bawah kolomnya
+//  FORM KAS MANUAL — tanggal, tipe, metode/dompet, pemberi, penerima, nominal, keterangan.
 // =====================================================================
 
 type FormState = {
   cabangId: string;
   tanggal: string;
   tipe: string;
+  metodeKas: string;
   pemberi: string;
   penerima: string;
   nominal: string;
@@ -35,6 +32,7 @@ const KOSONG: FormState = {
   cabangId: "",
   tanggal: "",
   tipe: "MASUK",
+  metodeKas: "TUNAI",
   pemberi: "",
   penerima: "",
   nominal: "",
@@ -92,6 +90,7 @@ export function KasManualForm({
         cabangId: form.cabangId || undefined,
         tanggal: form.tanggal,
         tipe: form.tipe,
+        metodeKas: form.metodeKas,
         pemberi: form.pemberi,
         penerima: form.penerima,
         nominal: form.nominal,
@@ -162,6 +161,25 @@ export function KasManualForm({
               ))}
             </Select>
             <ErrMsg errors={errors} name="tipe" />
+          </div>
+
+          <div className="col-span-2">
+            <Label htmlFor="kas-metode">Metode / Dompet *</Label>
+            <Select
+              id="kas-metode"
+              value={form.metodeKas}
+              onChange={(e) => ubah({ metodeKas: e.target.value })}
+              className={cn(err("metodeKas"))}
+            >
+              {METODE_KAS.map((m) => (
+                <option key={m} value={m}>
+                  {m === "TUNAI"
+                    ? "Tunai (Dompet Tunai)"
+                    : "Transfer (Dompet Rekening)"}
+                </option>
+              ))}
+            </Select>
+            <ErrMsg errors={errors} name="metodeKas" />
           </div>
 
           <div>

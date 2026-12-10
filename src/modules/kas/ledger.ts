@@ -1,4 +1,4 @@
-import type { KategoriKas, Prisma, TipeKas } from "@prisma/client";
+import type { KategoriKas, MetodeKas, Prisma, TipeKas } from "@prisma/client";
 import { formatRupiah, toMoney } from "@/lib/utils/date";
 import { generateNomor } from "@/lib/utils/nomor";
 
@@ -10,24 +10,32 @@ export const ORDER_KAS_TERBARU: Prisma.ArusKasOrderByWithRelationInput[] = [
 ];
 
 /**
- * Ambil saldo kas terakhir untuk cabang tertentu di dalam transaksi.
- * Setiap cabang memiliki rantai saldo (`saldoSesudah`) independen.
+ * Ambil saldo kas terakhir untuk cabang & dompet tertentu (TUNAI / REKENING)
+ * di dalam transaksi. Setiap pasangan (cabangId, metodeKas) memiliki saldo independen.
  */
 export async function ambilSaldoTerakhirTx(
   tx: Prisma.TransactionClient,
-  cabangId: string
+  cabangId: string,
+  metodeKas: MetodeKas = "TUNAI"
 ): Promise<number> {
-  const last = await tx.arusKas.findFirst({
-    where: { cabangId },
-    orderBy: ORDER_KAS_TERBARU,
-    select: { saldoSesudah: true },
+  const agg = await tx.arusKas.groupBy({
+    by: ["tipe"],
+    where: { cabangId, metodeKas },
+    _sum: { nominal: true },
   });
-  return last ? Number(last.saldoSesudah) : 0;
+  let masuk = 0;
+  let keluar = 0;
+  for (const g of agg) {
+    const val = Number(g._sum.nominal ?? 0);
+    if (g.tipe === "MASUK") masuk += val;
+    else keluar += val;
+  }
+  return toMoney(masuk - keluar);
 }
 
 /**
- * Helper terpusat untuk mencatat mutasi ArusKas (append-only) per cabang.
- * Menjamin perhitungan `saldoSesudah` independen per cabang, validasi saldo cukup,
+ * Helper terpusat untuk mencatat mutasi ArusKas (append-only) per cabang & per dompet.
+ * Menjamin perhitungan `saldoSesudah` independen per (cabang, dompet), validasi saldo cukup,
  * serta penomoran `KAS/YYYY/MM/####` selalu konsisten di seluruh modul.
  */
 export async function catatMutasiKasTx(
@@ -36,6 +44,7 @@ export async function catatMutasiKasTx(
     cabangId: string;
     tanggal: Date;
     tipe: TipeKas;
+    metodeKas?: MetodeKas;
     kategori: KategoriKas;
     nominal: number;
     keterangan: string;
@@ -47,12 +56,14 @@ export async function catatMutasiKasTx(
   }
 ) {
   const nom = toMoney(args.nominal);
-  const saldo = await ambilSaldoTerakhirTx(tx, args.cabangId);
+  const metodeKas: MetodeKas = args.metodeKas ?? "TUNAI";
+  const labelDompet = metodeKas === "REKENING" ? "Dompet Rekening" : "Dompet Tunai";
+  const saldo = await ambilSaldoTerakhirTx(tx, args.cabangId, metodeKas);
 
   if (args.tipe === "KELUAR" && saldo < nom) {
     throw new KasError(
       args.pesanSaldoKurang ??
-        `Saldo kas cabang tidak mencukupi. Saldo saat ini ${formatRupiah(saldo)}, ` +
+        `Saldo ${labelDompet} cabang tidak mencukupi. Saldo ${labelDompet} saat ini ${formatRupiah(saldo)}, ` +
           `pengeluaran ${formatRupiah(nom)}.`
     );
   }
@@ -66,6 +77,7 @@ export async function catatMutasiKasTx(
       cabangId: args.cabangId,
       tanggal: args.tanggal,
       tipe: args.tipe,
+      metodeKas,
       kategori: args.kategori,
       nominal: nom,
       keterangan: args.keterangan,

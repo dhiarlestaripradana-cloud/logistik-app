@@ -19,6 +19,7 @@ import {
   buatKunjunganDadakanSchema,
   submitKunjunganSalesSchema,
   verifikasiBatalSalesSchema,
+  verifikasiCustomerBaruSchema,
   verifikasiNegoSalesSchema,
 } from "./schema";
 
@@ -29,6 +30,7 @@ export type KunjunganResult =
       ids?: string[];
       nomorKunjungan?: string;
       count?: number;
+      hasPendingCustomer?: boolean;
     }
   | { success?: false; error: string };
 
@@ -37,8 +39,36 @@ function revalidateSalesPaths(id?: string) {
   revalidatePath("/sales");
   revalidatePath("/sales/riwayat");
   if (id) revalidatePath(`/sales/${id}`);
+  revalidatePath("/customer");
   revalidatePath("/penawaran");
   revalidatePath("/dashboard");
+}
+
+async function generateKodeCustomerTx(
+  tx: Prisma.TransactionClient
+): Promise<string> {
+  const existing = await tx.customer.findMany({
+    where: { kodeCustomer: { startsWith: "CUST-" } },
+    select: { kodeCustomer: true },
+  });
+  let maxNum = existing.length;
+  for (const row of existing) {
+    const m = /^CUST-(\d+)$/i.exec(row.kodeCustomer.trim());
+    if (m) {
+      const n = Number(m[1]);
+      if (Number.isFinite(n) && n > maxNum) maxNum = n;
+    }
+  }
+  let urut = maxNum + 1;
+  for (let i = 0; i < 100; i++) {
+    const kandidat = `CUST-${String(urut).padStart(4, "0")}`;
+    const dipakai = await tx.customer.count({
+      where: { kodeCustomer: kandidat },
+    });
+    if (!dipakai) return kandidat;
+    urut += 1;
+  }
+  return `CUST-${Date.now().toString().slice(-6)}`;
 }
 
 // ---------------------------------------------------------------------
@@ -403,38 +433,82 @@ export async function buatKunjunganDadakanBatch(
     const createdList = await prisma.$transaction(
       async (tx) => {
         const tanggal = todayDateWIB();
-        const results: Array<{ id: string; nomorKunjungan: string }> = [];
+        const results: Array<{
+          id: string;
+          nomorKunjungan: string;
+          isPendingCustomer: boolean;
+        }> = [];
 
         for (let idx = 0; idx < d.tujuan.length; idx++) {
           const item = d.tujuan[idx]!;
-          const customer = await tx.customer.findUnique({
-            where: { id: item.customerId },
-            select: { id: true, nama: true, isActive: true },
-          });
-          if (!customer || !customer.isActive) {
-            throw new Error(
-              `Customer pada tujuan #${idx + 1} tidak ditemukan atau nonaktif.`
-            );
+          let targetCustomerId = "";
+          let isPendingCustomer = false;
+
+          if (item.mode === "BARU" && item.customerBaru) {
+            const cb = item.customerBaru;
+            const kodeCustomer = await generateKodeCustomerTx(tx);
+            const newCustomer = await tx.customer.create({
+              data: {
+                kodeCustomer,
+                nama: cb.nama,
+                wilayah: cb.wilayah,
+                alamat: cb.alamat,
+                pic: cb.pic,
+                telepon: cb.telepon,
+                sales: session.user.nama,
+                defaultUangSatpam: 0,
+                defaultUangGudang: 0,
+                isActive: false,
+                statusVerifikasi: "MENUNGGU_VERIFIKASI",
+                diajukanOlehId: session.user.id,
+              },
+              select: { id: true },
+            });
+            targetCustomerId = newCustomer.id;
+            isPendingCustomer = true;
+          } else {
+            const customer = await tx.customer.findUnique({
+              where: { id: item.customerId },
+              select: {
+                id: true,
+                nama: true,
+                isActive: true,
+                statusVerifikasi: true,
+              },
+            });
+            if (
+              !customer ||
+              !customer.isActive ||
+              customer.statusVerifikasi !== "DISETUJUI"
+            ) {
+              throw new Error(
+                `Customer pada tujuan #${idx + 1} tidak ditemukan, belum terverifikasi, atau nonaktif.`
+              );
+            }
+            targetCustomerId = customer.id;
           }
 
           // Kunjungan dadakan dari HP Sales KHUSUS kategori VISIT saja (Trial & Penawaran hanya dari kantor/Super Admin)
+          // Bila Customer Baru → status MENUNGGU_VERIFIKASI_CUSTOMER (terbuka untuk absen setelah di-ACC Super Admin)
           const nomorKunjungan = await generateNomor(tx, "KJS");
           const created = await tx.kunjunganSales.create({
             data: {
               nomorKunjungan,
               salesId: session.user.id,
-              customerId: customer.id,
+              customerId: targetCustomerId,
               dibuatOleh: session.user.id,
               sumber: "DADAKAN",
               kategori: "VISIT",
               tanggalJadwal: tanggal,
               catatanJadwal: item.catatanJadwal || null,
               penawaranId: null,
-              status: "TERJADWAL",
+              status: isPendingCustomer
+                ? "MENUNGGU_VERIFIKASI_CUSTOMER"
+                : "TERJADWAL",
             },
             select: { id: true, nomorKunjungan: true },
           });
-          results.push(created);
+          results.push({ ...created, isPendingCustomer });
         }
 
         return results;
@@ -449,11 +523,156 @@ export async function buatKunjunganDadakanBatch(
       ids: createdList.map((r) => r.id),
       nomorKunjungan: createdList[0]?.nomorKunjungan,
       count: createdList.length,
+      hasPendingCustomer: createdList.some((r) => r.isPendingCustomer),
     };
   } catch (e) {
     return {
       error:
         e instanceof Error ? e.message : "Gagal membuat kunjungan dadakan.",
+    };
+  }
+}
+
+// ---------------------------------------------------------------------
+//  3C. VERIFIKASI CUSTOMER BARU DARI SALES (KHUSUS SUPER ADMIN)
+//  - SETUJUI (OK): aktifkan customer di Master Customer & ubah kunjungan
+//    MENUNGGU_VERIFIKASI_CUSTOMER -> TERJADWAL agar sales langsung bisa absen.
+//  - TOLAK: tandai customer DITOLAK & batalkan kunjungan dengan catatan alasan.
+// ---------------------------------------------------------------------
+export async function verifikasiCustomerBaruSales(
+  input: unknown
+): Promise<KunjunganResult> {
+  let ctx;
+  try {
+    ctx = await requireSuperAdmin();
+  } catch {
+    return {
+      error: "Akses ditolak: hanya Super Admin yang berhak memverifikasi customer baru.",
+    };
+  }
+
+  const parsed = verifikasiCustomerBaruSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      error: parsed.error.errors[0]?.message ?? "Data verifikasi tidak valid.",
+    };
+  }
+  const d = parsed.data;
+
+  try {
+    const result = await prisma.$transaction(
+      async (tx) => {
+        const customer = await tx.customer.findUnique({
+          where: { id: d.customerId },
+          include: {
+            kunjunganSales: {
+              where: { status: "MENUNGGU_VERIFIKASI_CUSTOMER" },
+              select: { id: true },
+            },
+          },
+        });
+        if (!customer) {
+          throw new Error("Data pengajuan customer baru tidak ditemukan.");
+        }
+        if (customer.statusVerifikasi !== "MENUNGGU_VERIFIKASI") {
+          throw new Error("Pengajuan customer baru ini sudah diproses sebelumnya.");
+        }
+
+        const now = new Date();
+        if (d.keputusan === "SETUJUI") {
+          const nextKode = (d.kodeCustomer ?? customer.kodeCustomer).toUpperCase();
+          if (nextKode !== customer.kodeCustomer) {
+            const bentrok = await tx.customer.count({
+              where: { kodeCustomer: nextKode, id: { not: customer.id } },
+            });
+            if (bentrok > 0) {
+              throw new Error(`Kode customer "${nextKode}" sudah dipakai customer lain.`);
+            }
+          }
+
+          await tx.customer.update({
+            where: { id: customer.id },
+            data: {
+              kodeCustomer: nextKode,
+              nama: d.nama ?? customer.nama,
+              wilayah: d.wilayah ?? customer.wilayah,
+              alamat: d.alamat ?? customer.alamat,
+              pic: d.pic ?? customer.pic,
+              telepon: d.telepon ?? customer.telepon,
+              defaultUangSatpam:
+                d.defaultUangSatpam !== undefined
+                  ? toMoney(d.defaultUangSatpam)
+                  : customer.defaultUangSatpam,
+              defaultUangGudang:
+                d.defaultUangGudang !== undefined
+                  ? toMoney(d.defaultUangGudang)
+                  : customer.defaultUangGudang,
+              isActive: true,
+              statusVerifikasi: "DISETUJUI",
+              verifiedBy: ctx.userId,
+              verifiedAt: now,
+              catatanVerifikasi: d.catatanVerifikasi || null,
+            },
+          });
+
+          if (customer.kunjunganSales.length > 0) {
+            await tx.kunjunganSales.updateMany({
+              where: {
+                customerId: customer.id,
+                status: "MENUNGGU_VERIFIKASI_CUSTOMER",
+              },
+              data: {
+                status: "TERJADWAL",
+                verifiedBy: ctx.userId,
+                verifiedAt: now,
+                catatanVerifikasi:
+                  d.catatanVerifikasi ||
+                  "Customer baru disetujui Super Admin — silakan langsung lakukan absen kunjungan.",
+              },
+            });
+          }
+        } else {
+          await tx.customer.update({
+            where: { id: customer.id },
+            data: {
+              isActive: false,
+              statusVerifikasi: "DITOLAK",
+              verifiedBy: ctx.userId,
+              verifiedAt: now,
+              catatanVerifikasi: d.catatanVerifikasi!,
+            },
+          });
+
+          if (customer.kunjunganSales.length > 0) {
+            await tx.kunjunganSales.updateMany({
+              where: {
+                customerId: customer.id,
+                status: "MENUNGGU_VERIFIKASI_CUSTOMER",
+              },
+              data: {
+                status: "DIBATALKAN",
+                verifiedBy: ctx.userId,
+                verifiedAt: now,
+                catatanVerifikasi: `Pengajuan customer baru ditolak Super Admin: ${d.catatanVerifikasi}`,
+              },
+            });
+          }
+        }
+
+        return { firstKunjId: customer.kunjunganSales[0]?.id };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+    );
+
+    revalidateSalesPaths(result.firstKunjId);
+    revalidatePath("/perjalanan");
+    return { success: true };
+  } catch (e) {
+    return {
+      error:
+        e instanceof Error
+          ? e.message
+          : "Gagal memproses verifikasi customer baru.",
     };
   }
 }

@@ -144,8 +144,13 @@ export function renderSuratJalanHtml(d: PerjalananDetailDTO): string {
   </table>
 
   <div class="uang">
-    <div class="lbl">RINGKASAN UANG TUNAI DIBAWA DRIVER</div>
+    <div class="lbl">RINGKASAN DANA DIBAWA DRIVER (${d.metodeUangJalan === "REKENING" ? "TRANSFER / REKENING" : "TUNAI"})</div>
     <table class="uang-rinci">
+      <tr>
+        <td>Metode Pemberian Dana</td>
+        <td class="sep">:</td>
+        <td class="num b">${d.metodeUangJalan === "REKENING" ? "Transfer (Rekening)" : "Tunai"}</td>
+      </tr>
       <tr>
         <td>Uang Jalan (Kasbon Operasional)</td>
         <td class="sep">:</td>
@@ -161,7 +166,7 @@ export function renderSuratJalanHtml(d: PerjalananDetailDTO): string {
         <td class="num xs muted">(+)</td>
       </tr>
       <tr class="total">
-        <td class="b">TOTAL TUNAI DIBAWA DRIVER</td>
+        <td class="b">TOTAL DANA DIBAWA DRIVER</td>
         <td class="sep">:</td>
         <td class="num b total-val">${formatRupiah(d.uangJalan + d.totalKomitmen)}</td>
       </tr>

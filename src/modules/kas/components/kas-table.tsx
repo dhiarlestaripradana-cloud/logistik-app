@@ -55,6 +55,18 @@ export function KasClient({
       : []),
     { accessorKey: "tanggal", header: "Tanggal" },
     {
+      id: "metodeKas",
+      accessorFn: (r) =>
+        r.metodeKas === "REKENING" ? "Transfer Rekening" : "Tunai Cash",
+      header: "Dompet",
+      cell: ({ row }) =>
+        row.original.metodeKas === "REKENING" ? (
+          <Badge level="BIRU">Transfer (Rekening)</Badge>
+        ) : (
+          <Badge level="HIJAU">Tunai</Badge>
+        ),
+    },
+    {
       accessorKey: "keterangan",
       header: "Keterangan",
       cell: ({ row }) => (

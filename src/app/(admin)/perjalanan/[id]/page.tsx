@@ -35,6 +35,12 @@ export default async function DetailPerjalananPage({
     ["KM Awal", `${d.kmAwal.toLocaleString("id-ID")} KM`],
     ["KM Akhir", d.kmAkhir ? `${d.kmAkhir.toLocaleString("id-ID")} KM` : "— (menunggu laporan driver)"],
     ["Uang Jalan (Kasbon)", formatRupiah(d.uangJalan)],
+    [
+      "Metode Pemberian Dana",
+      d.metodeUangJalan === "REKENING"
+        ? "Transfer (Dompet Rekening)"
+        : "Tunai (Dompet Tunai)",
+    ],
     ["Komitmen Satpam+Gudang", formatRupiah(d.totalKomitmen)],
     ["Dibuat oleh", d.dibuatOlehNama],
   ];
