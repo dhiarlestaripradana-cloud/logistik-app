@@ -24,6 +24,8 @@ import type { KunjunganSalesDTO, OpsiBarangTrialDTO } from "../queries";
 import { KATEGORI_LABEL } from "../schema";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { SalesCameraPhoto } from "./sales-camera-photo";
+import { SalesSphPreviewModal } from "./sales-sph-preview-modal";
+import { SalesRiwayatDetail } from "./sales-riwayat-detail";
 
 export function SalesCheckinClient({
   kunjungan,
@@ -82,6 +84,7 @@ export function SalesCheckinClient({
   });
 
   const [submitErr, setSubmitErr] = useState<string | null>(null);
+  const [sphPreviewOpen, setSphPreviewOpen] = useState(false);
 
   // State modal Pengajuan Batal Kunjungan (berlaku untuk Visit / Trial / Penawaran)
   const [batalOpen, setBatalOpen] = useState(false);
@@ -263,74 +266,37 @@ export function SalesCheckinClient({
     });
   };
 
-  if (kunjungan.status !== "TERJADWAL") {
-    const isMenungguCustomer =
-      kunjungan.status === "MENUNGGU_VERIFIKASI_CUSTOMER";
-    const isMenungguBatal = kunjungan.status === "MENUNGGU_VERIFIKASI_BATAL";
+  if (kunjungan.status === "MENUNGGU_VERIFIKASI_CUSTOMER") {
     return (
       <div className="space-y-4">
         <Link
-          href={isMenungguCustomer ? "/sales" : "/sales/riwayat"}
+          href="/sales"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700"
         >
-          <ArrowLeft size={14} />{" "}
-          {isMenungguCustomer ? "Kembali ke Jadwal" : "Kembali ke Riwayat"}
+          <ArrowLeft size={14} /> Kembali ke Jadwal
         </Link>
-        <div
-          className={cn(
-            "rounded-2xl border p-5 text-center",
-            isMenungguCustomer || isMenungguBatal
-              ? "border-amber-200 bg-amber-50"
-              : kunjungan.status === "DIBATALKAN"
-                ? "border-red-200 bg-red-50"
-                : "border-emerald-200 bg-emerald-50"
-          )}
-        >
-          {isMenungguCustomer ? (
-            <AlertCircle size={32} className="mx-auto text-amber-600" />
-          ) : (
-            <CheckCircle2
-              size={32}
-              className={cn(
-                "mx-auto",
-                isMenungguBatal
-                  ? "text-amber-600"
-                  : kunjungan.status === "DIBATALKAN"
-                    ? "text-red-600"
-                    : "text-emerald-600"
-              )}
-            />
-          )}
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-center">
+          <AlertCircle size={32} className="mx-auto text-amber-600" />
           <div className="mt-2 text-sm font-bold text-slate-900">
-            {isMenungguCustomer
-              ? "Customer Baru Menunggu Verifikasi Super Admin"
-              : isMenungguBatal
-                ? "Pengajuan Batal Sedang Diverifikasi Super Admin"
-                : kunjungan.status === "DIBATALKAN"
-                  ? "Kunjungan Dibatalkan"
-                  : "Laporan Kunjungan Sudah Terkirim"}
+            Customer Baru Menunggu Verifikasi Super Admin
           </div>
           <p className="mt-1 text-xs text-slate-700">
-            {isMenungguCustomer
-              ? `Data customer "${kunjungan.customerNama}" sudah dikirim ke Super Admin. Setelah disetujui (OK), form absen GPS & foto akan langsung terbuka.`
-              : isMenungguBatal
-                ? "Pantau keputusan Super Admin di halaman Riwayat."
-                : kunjungan.catatanVerifikasi
-                  ? kunjungan.catatanVerifikasi
-                  : "Data absen & laporan terkunci agar audit lapangan tetap akurat."}
+            Data customer &ldquo;{kunjungan.customerNama}&rdquo; sudah dikirim ke Super Admin. Setelah disetujui (OK), form absen GPS &amp; foto akan langsung terbuka.
           </p>
-          {isMenungguCustomer && (
-            <button
-              type="button"
-              onClick={() => router.refresh()}
-              className="mt-4 inline-flex items-center justify-center rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white shadow-sm active:scale-95"
-            >
-              Cek Status Verifikasi (Refresh)
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => router.refresh()}
+            className="mt-4 inline-flex items-center justify-center rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white shadow-sm active:scale-95"
+          >
+            Cek Status Verifikasi (Refresh)
+          </button>
         </div>
       </div>
     );
+  }
+
+  if (kunjungan.status !== "TERJADWAL") {
+    return <SalesRiwayatDetail kunjungan={kunjungan} />;
   }
 
   return (
@@ -625,14 +591,13 @@ export function SalesCheckinClient({
                   </div>
                 </div>
                 {kunjungan.penawaranId && (
-                  <a
-                    href={`/api/penawaran/${kunjungan.penawaranId}/pdf`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white"
+                  <button
+                    type="button"
+                    onClick={() => setSphPreviewOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white active:scale-95"
                   >
-                    <FileText size={13} /> Buka PDF <ExternalLink size={11} />
-                  </a>
+                    <FileText size={13} /> Lihat SPH
+                  </button>
                 )}
               </div>
 
@@ -898,6 +863,13 @@ export function SalesCheckinClient({
         </div>
       </div>
     )}
+
+    <SalesSphPreviewModal
+      open={sphPreviewOpen}
+      penawaranId={kunjungan.penawaranId}
+      nomorPenawaran={kunjungan.nomorPenawaran}
+      onClose={() => setSphPreviewOpen(false)}
+    />
     </>
   );
 }

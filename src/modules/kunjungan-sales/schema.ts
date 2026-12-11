@@ -250,6 +250,10 @@ export const verifikasiNegoSalesSchema = z.object({
       z.object({
         negoItemId: z.string().trim().min(1),
         hargaDisetujuiSatuan: z.number().positive("Harga disetujui harus > Rp 0"),
+        crnDisetujuiPerUnit: z
+          .number()
+          .min(0, "CRN tidak boleh negatif")
+          .optional(),
       })
     )
     .optional(),

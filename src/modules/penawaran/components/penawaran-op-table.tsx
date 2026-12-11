@@ -654,27 +654,16 @@ export function PenawaranOpTable({
                       </div>
                     </td>
 
-                    {/* Aksi: Lihat Detail (Expand / Modal), Edit, Cetak PDF */}
+                    {/* Aksi: Lihat Detail (Full Page), Lempar Sales, Edit, Cetak PDF */}
                     <td className="px-4 py-3.5 text-center">
                       <div className="inline-flex flex-wrap items-center justify-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => toggleExpand(r)}
-                          className={cn(
-                            "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition",
-                            isExpanded
-                              ? "border-slate-900 bg-slate-900 text-white"
-                              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                          )}
+                        <Link
+                          href={`/penawaran/${r.id}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                         >
                           <Eye size={13} />
-                          Lihat Detail
-                          {isExpanded ? (
-                            <ChevronUp size={13} />
-                          ) : (
-                            <ChevronDown size={13} />
-                          )}
-                        </button>
+                          Detail
+                        </Link>
 
                         {r.status === "DRAFT" &&
                           !r.jadwalSalesAktif &&

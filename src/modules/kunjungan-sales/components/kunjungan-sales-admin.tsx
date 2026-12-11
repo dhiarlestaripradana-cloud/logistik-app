@@ -7,18 +7,19 @@ import {
   Plus,
   MapPin,
   Camera,
-  CheckCircle2,
-  XCircle,
   Printer,
   Calendar,
   AlertTriangle,
   FileText,
-  ExternalLink,
+  Eye,
   X,
   Trash2,
+  ArrowRight,
+  Ban,
+  BadgePercent,
 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
-import { formatRupiah, toMoney } from "@/lib/utils/date";
+import { formatRupiah } from "@/lib/utils/date";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,11 +30,10 @@ import { Textarea } from "@/components/ui/textarea";
 import type { SalesOptionDTO } from "@/modules/sales-user/queries";
 import type { PendingCustomerDTO } from "@/modules/customer/queries";
 import { VerifikasiCustomerBaruSection } from "@/modules/customer/components/verifikasi-customer-baru";
+import { KunjunganDetailModal } from "./kunjungan-detail-modal";
 import {
   batalkanJadwalSales,
   buatJadwalSalesBatch,
-  verifikasiBatalSales,
-  verifikasiNegoSales,
 } from "../actions";
 import type {
   KunjunganSalesDTO,
@@ -65,558 +65,6 @@ function badgeStatusCls(s: KunjunganSalesDTO["status"]) {
   if (s === "NEGO_DITOLAK" || s === "DIBATALKAN")
     return "bg-red-50 text-red-700 border-red-200";
   return "bg-slate-100 text-slate-700 border-slate-200";
-}
-
-function VerifikasiNegoCard({
-  item,
-  onPreviewFoto,
-}: {
-  item: KunjunganSalesDTO;
-  onPreviewFoto: (url: string, title: string) => void;
-}) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [catatan, setCatatan] = useState("");
-  const [err, setErr] = useState<string | null>(null);
-  const [hargaAcc, setHargaAcc] = useState<Record<string, string>>(() => {
-    const m: Record<string, string> = {};
-    for (const ni of item.negoItems) {
-      m[ni.id] = String(Math.round(ni.hargaNegoPerSatuan));
-    }
-    return m;
-  });
-
-  const parseHargaAcc = (id: string, fallback: number) => {
-    const raw = (hargaAcc[id] ?? "").replace(/[^0-9]/g, "");
-    return raw === "" ? 0 : Number(raw);
-  };
-
-  const proses = (keputusan: "SETUJUI" | "TOLAK") => {
-    setErr(null);
-    if (keputusan === "SETUJUI") {
-      for (const ni of item.negoItems) {
-        const val = parseHargaAcc(ni.id, ni.hargaNegoPerSatuan);
-        if (val <= 0) {
-          setErr(`Harga disetujui untuk ${ni.namaBarang} harus lebih dari Rp 0.`);
-          return;
-        }
-      }
-    }
-    startTransition(async () => {
-      const res = await verifikasiNegoSales({
-        kunjunganId: item.id,
-        keputusan,
-        catatanVerifikasi: catatan,
-        itemsDisetujui:
-          keputusan === "SETUJUI"
-            ? item.negoItems.map((ni) => ({
-                negoItemId: ni.id,
-                hargaDisetujuiSatuan: parseHargaAcc(ni.id, ni.hargaNegoPerSatuan),
-              }))
-            : undefined,
-      });
-      if (!res.success) {
-        setErr(res.error ?? "Gagal memproses verifikasi.");
-        return;
-      }
-      router.refresh();
-    });
-  };
-
-  return (
-    <div className="overflow-hidden rounded-2xl border border-amber-300 bg-white shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200 bg-amber-50/70 px-5 py-3.5">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs font-bold text-slate-900">
-              {item.nomorKunjungan}
-            </span>
-            {item.nomorPenawaran && (
-              <span className="rounded bg-slate-900 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
-                {item.nomorPenawaran}
-              </span>
-            )}
-            <span
-              className={cn(
-                "rounded-full border px-2 py-0.5 text-[10px] font-bold",
-                item.sumber === "DADAKAN"
-                  ? "border-amber-300 bg-amber-100 text-amber-800"
-                  : "border-slate-200 bg-white text-slate-600"
-              )}
-            >
-              {item.sumber === "DADAKAN" ? "Dadakan (Input Sales)" : "Jadwal Kantor"}
-            </span>
-          </div>
-          <div className="mt-1 text-sm font-bold text-slate-900">
-            {item.customerNama}{" "}
-            <span className="font-normal text-slate-500">
-              · Sales: <strong className="text-slate-700">{item.salesNama}</strong> ·
-              Check-in {item.checkinAtLabel}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {item.latitude !== null && item.longitude !== null && (
-            <a
-              href={`https://www.google.com/maps?q=${item.latitude},${item.longitude}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <MapPin size={13} className="text-emerald-600" />
-              Google Maps
-              <ExternalLink size={11} />
-            </a>
-          )}
-          {item.fotoLokasiUrl && (
-            <button
-              type="button"
-              onClick={() =>
-                onPreviewFoto(
-                  item.fotoLokasiUrl!,
-                  `Foto Lokasi — ${item.customerNama}`
-                )
-              }
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <Camera size={13} /> Foto Lokasi
-            </button>
-          )}
-          {item.fotoPenawaranUrl && (
-            <button
-              type="button"
-              onClick={() =>
-                onPreviewFoto(
-                  item.fotoPenawaranUrl!,
-                  `Foto Penawaran — ${item.customerNama}`
-                )
-              }
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <Camera size={13} /> Foto Bukti
-            </button>
-          )}
-          {item.penawaranId && (
-            <a
-              href={`/api/penawaran/${item.penawaranId}/pdf`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <FileText size={13} /> PDF SPH
-            </a>
-          )}
-        </div>
-      </div>
-
-      <div className="space-y-4 p-5">
-        {/* Tabel Perbandingan Nego vs HPP Terbaru */}
-        <div className="overflow-x-auto rounded-xl border border-slate-200">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 bg-slate-900 text-[11px] uppercase text-white">
-              <tr>
-                <th className="px-3.5 py-2.5">Barang</th>
-                <th className="px-3.5 py-2.5 text-center">Qty</th>
-                <th className="px-3.5 py-2.5 text-right">HPP Terbaru</th>
-                <th className="px-3.5 py-2.5 text-right">
-                  Harga SPH Awal
-                  {item.pajakPersenPenawaran > 0 && (
-                    <div className="text-[9px] font-normal normal-case text-sky-300">
-                      Incl. PPN {item.pajakPersenPenawaran}%
-                    </div>
-                  )}
-                </th>
-                <th className="px-3.5 py-2.5 text-right">
-                  Ajuan Nego Cust
-                  {item.pajakPersenPenawaran > 0 && (
-                    <div className="text-[9px] font-normal normal-case text-sky-300">
-                      Incl. PPN {item.pajakPersenPenawaran}%
-                    </div>
-                  )}
-                </th>
-                <th className="px-3.5 py-2.5 text-right">
-                  Harga Disetujui (Rp)
-                  {item.pajakPersenPenawaran > 0 && (
-                    <div className="text-[9px] font-normal normal-case text-sky-300">
-                      Basis PDF (Incl. PPN {item.pajakPersenPenawaran}%)
-                    </div>
-                  )}
-                </th>
-                <th className="px-3.5 py-2.5 text-right">Margin Aktual jika ACC</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {item.negoItems.map((ni) => {
-                const hFinal = parseHargaAcc(ni.id, ni.hargaNegoPerSatuan);
-                const ppnMult =
-                  item.pajakPersenPenawaran > 0
-                    ? 1 + item.pajakPersenPenawaran / 100
-                    : 1;
-                const hFinalDpp = toMoney(hFinal / ppnMult);
-                const modalUnit = toMoney(
-                  ni.hppTerbaru +
-                    ni.ongkirPerSatuan +
-                    ni.crnPerUnit +
-                    ni.biayaKemasanPerUnit
-                );
-                const marginUnit = toMoney(hFinalDpp - modalUnit);
-                const marginTotal = toMoney(marginUnit * ni.qty);
-                const persenUntung =
-                  modalUnit > 0
-                    ? Number(((marginUnit / modalUnit) * 100).toFixed(1))
-                    : 0;
-                const isRugi = marginUnit <= 0;
-                const isTipis = !isRugi && persenUntung < 5;
-
-                return (
-                  <tr key={ni.id} className={isRugi ? "bg-red-50/60" : ""}>
-                    <td className="px-3.5 py-3 font-semibold text-slate-900">
-                      {ni.namaBarang}
-                      {(ni.ongkirPerSatuan > 0 ||
-                        ni.crnPerUnit > 0 ||
-                        ni.biayaKemasanPerUnit > 0) && (
-                        <div className="mt-0.5 text-[10px] font-normal text-slate-500">
-                          Modal lain:{" "}
-                          {ni.ongkirPerSatuan > 0
-                            ? `Ongkir ${formatRupiah(ni.ongkirPerSatuan)} `
-                            : ""}
-                          {ni.crnPerUnit > 0
-                            ? `CRN ${formatRupiah(ni.crnPerUnit)} `
-                            : ""}
-                          {ni.biayaKemasanPerUnit > 0
-                            ? `Kemasan ${formatRupiah(ni.biayaKemasanPerUnit)}`
-                            : ""}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-3.5 py-3 text-center font-mono">
-                      {ni.qty.toLocaleString("id-ID")} {ni.satuan}
-                    </td>
-                    <td className="px-3.5 py-3 text-right font-mono">
-                      <div className="font-semibold text-slate-900">
-                        {formatRupiah(ni.hppTerbaru)}
-                      </div>
-                      {ni.hppTerbaru !== ni.hppSnapshot && (
-                        <div className="text-[10px] text-amber-700">
-                          Snap: {formatRupiah(ni.hppSnapshot)}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-3.5 py-3 text-right font-mono text-slate-600">
-                      {formatRupiah(ni.hargaAwalPerSatuan)}
-                    </td>
-                    <td className="px-3.5 py-3 text-right font-mono font-bold text-orange-700">
-                      {formatRupiah(ni.hargaNegoPerSatuan)}
-                    </td>
-                    <td className="px-3.5 py-3 text-right">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={hargaAcc[ni.id] ?? ""}
-                        placeholder="0"
-                        onChange={(e) => {
-                          const cleaned = e.target.value.replace(/[^0-9]/g, "");
-                          setHargaAcc((prev) => ({
-                            ...prev,
-                            [ni.id]: cleaned,
-                          }));
-                        }}
-                        className="w-32 rounded-lg border border-slate-300 px-2.5 py-1.5 text-right font-mono text-xs font-bold text-slate-900 focus:border-slate-900 focus:outline-none"
-                      />
-                      {item.pajakPersenPenawaran > 0 && (
-                        <div className="mt-0.5 font-mono text-[10px] text-slate-500">
-                          DPP Excl. PPN: {formatRupiah(hFinalDpp)}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-3.5 py-3 text-right font-mono">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <span
-                          className={cn(
-                            "font-bold",
-                            isRugi
-                              ? "text-red-700"
-                              : isTipis
-                                ? "text-amber-700"
-                                : "text-emerald-700"
-                          )}
-                        >
-                          {isRugi ? "⚠️ RUGI " : "+"}
-                          {formatRupiah(marginUnit)}/{ni.satuan}
-                        </span>
-                        <span
-                          className={cn(
-                            "rounded-full px-1.5 py-0.5 text-[10px] font-bold",
-                            isRugi
-                              ? "bg-red-100 text-red-700"
-                              : isTipis
-                                ? "bg-amber-100 text-amber-800"
-                                : "bg-emerald-100 text-emerald-800"
-                          )}
-                        >
-                          {persenUntung > 0 ? "+" : ""}
-                          {persenUntung.toLocaleString("id-ID", {
-                            minimumFractionDigits: 1,
-                            maximumFractionDigits: 1,
-                          })}
-                          %
-                        </span>
-                      </div>
-                      <div
-                        className={cn(
-                          "mt-0.5 text-[10px]",
-                          isRugi
-                            ? "text-red-600"
-                            : isTipis
-                              ? "text-amber-600"
-                              : "text-emerald-600"
-                        )}
-                      >
-                        Total: {marginTotal >= 0 ? "+" : ""}
-                        {formatRupiah(marginTotal)}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        {(item.catatanNego || item.keteranganHasil) && (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700">
-            {item.catatanNego && (
-              <div>
-                <span className="font-semibold text-slate-900">Catatan Nego Sales: </span>
-                {item.catatanNego}
-              </div>
-            )}
-            {item.keteranganHasil && (
-              <div className="mt-1">
-                <span className="font-semibold text-slate-900">Keterangan Lapangan: </span>
-                {item.keteranganHasil}
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="flex-1">
-            <Label className="text-xs">Catatan Keputusan untuk Sales (opsional)</Label>
-            <Input
-              value={catatan}
-              onChange={(e) => setCatatan(e.target.value)}
-              placeholder="Contoh: ACC harga Rp 6.800/L min order 200L, atau Tolak karena di bawah HPP..."
-            />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={pending}
-              onClick={() => proses("TOLAK")}
-              className="border-red-300 text-red-700 hover:bg-red-50"
-            >
-              <XCircle size={15} /> Tolak Nego &amp; Batalkan SPH
-            </Button>
-            <Button
-              type="button"
-              disabled={pending}
-              onClick={() => proses("SETUJUI")}
-              className="bg-emerald-600 text-white hover:bg-emerald-700"
-            >
-              <CheckCircle2 size={15} />
-              {pending ? "Memproses..." : "Setujui Nego & Jadikan DEAL"}
-            </Button>
-          </div>
-        </div>
-
-        {err && (
-          <p className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
-            {err}
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function VerifikasiBatalCard({
-  item,
-  onPreviewFoto,
-}: {
-  item: KunjunganSalesDTO;
-  onPreviewFoto: (url: string, title: string) => void;
-}) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [catatan, setCatatan] = useState("");
-  const [batalkanSph, setBatalkanSph] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  const proses = (keputusan: "SETUJUI_BATAL" | "TOLAK_BATAL") => {
-    setErr(null);
-    startTransition(async () => {
-      const res = await verifikasiBatalSales({
-        kunjunganId: item.id,
-        keputusan,
-        catatanVerifikasi: catatan,
-        batalkanSph: keputusan === "SETUJUI_BATAL" ? batalkanSph : false,
-      });
-      if (!res.success) {
-        setErr(res.error ?? "Gagal memproses verifikasi batal.");
-        return;
-      }
-      router.refresh();
-    });
-  };
-
-  return (
-    <div className="overflow-hidden rounded-2xl border border-red-300 bg-white shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-red-200 bg-red-50/70 px-5 py-3.5">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs font-bold text-slate-900">
-              {item.nomorKunjungan}
-            </span>
-            <span
-              className={cn(
-                "rounded-full border px-2 py-0.5 text-[10px] font-bold",
-                badgeKategoriCls(item.kategori)
-              )}
-            >
-              {KATEGORI_LABEL[item.kategori]}
-            </span>
-            {item.nomorPenawaran && (
-              <span className="rounded bg-slate-900 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
-                {item.nomorPenawaran}
-              </span>
-            )}
-            <span className="rounded-full border border-red-200 bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-800">
-              Pengajuan Batal
-            </span>
-          </div>
-          <div className="mt-1 text-sm font-bold text-slate-900">
-            {item.customerNama}{" "}
-            <span className="font-normal text-slate-500">
-              · Sales: <strong className="text-slate-700">{item.salesNama}</strong> ·
-              Jadwal {item.tanggalJadwal}
-              {item.diajukanBatalAtLabel
-                ? ` · Diajukan ${item.diajukanBatalAtLabel}`
-                : ""}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {item.fotoBuktiBatalUrl && (
-            <button
-              type="button"
-              onClick={() =>
-                onPreviewFoto(
-                  item.fotoBuktiBatalUrl!,
-                  `Foto Bukti Pembatalan — ${item.customerNama}`
-                )
-              }
-              className="inline-flex items-center gap-1 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-800 hover:bg-red-50"
-            >
-              <Camera size={13} /> Lihat Foto Bukti Batal
-            </button>
-          )}
-          {item.penawaranId && (
-            <a
-              href={`/api/penawaran/${item.penawaranId}/pdf`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <FileText size={13} /> PDF SPH
-            </a>
-          )}
-        </div>
-      </div>
-
-      <div className="space-y-4 p-5">
-        <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-950">
-          <div className="font-bold uppercase tracking-wide text-amber-800">
-            Alasan Pembatalan dari Sales
-          </div>
-          <div className="mt-1 text-sm font-medium text-slate-900">
-            {item.alasanBatal || "-"}
-          </div>
-        </div>
-
-        {item.trialItems.length > 0 && (
-          <div className="rounded-xl border border-purple-200 bg-purple-50/60 px-4 py-2.5 text-xs text-purple-950">
-            <span className="font-bold">Barang Trial Terjadwal: </span>
-            {item.trialItems
-              .map((t) => `${t.namaBarang} (${t.qty} ${t.satuan})`)
-              .join(", ")}
-          </div>
-        )}
-
-        {item.kategori === "PENAWARAN" && item.penawaranId && (
-          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">
-            <input
-              type="checkbox"
-              checked={batalkanSph}
-              onChange={(e) => setBatalkanSph(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-red-600"
-            />
-            <div>
-              <div className="font-semibold text-slate-900">
-                Sekalian batalkan SPH ({item.nomorPenawaran}) → ubah status ke BATAL
-              </div>
-              <div className="text-[11px] text-slate-500">
-                Biarkan tidak dicentang jika SPH tetap <strong>DRAFT</strong> agar
-                bisa langsung dipakai untuk penjadwalan ulang.
-              </div>
-            </div>
-          </label>
-        )}
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="flex-1">
-            <Label className="text-xs">
-              Catatan Keputusan / Arahan untuk Sales (opsional)
-            </Label>
-            <Input
-              value={catatan}
-              onChange={(e) => setCatatan(e.target.value)}
-              placeholder="Contoh: ACC batal, kita reschedule minggu depan — atau Tolak, hubungi PIC pengganti..."
-            />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={pending}
-              onClick={() => proses("TOLAK_BATAL")}
-              className="border-slate-300 text-slate-800 hover:bg-slate-50"
-            >
-              <CheckCircle2 size={15} /> Tolak Batal (Kembalikan ke Jadwal)
-            </Button>
-            <Button
-              type="button"
-              disabled={pending}
-              onClick={() => proses("SETUJUI_BATAL")}
-              className="bg-red-600 text-white hover:bg-red-700"
-            >
-              <XCircle size={15} />
-              {pending ? "Memproses..." : "Setujui Pembatalan"}
-            </Button>
-          </div>
-        </div>
-
-        {err && (
-          <p className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
-            {err}
-          </p>
-        )}
-      </div>
-    </div>
-  );
 }
 
 export function KunjunganSalesAdmin({
@@ -651,6 +99,7 @@ export function KunjunganSalesAdmin({
   const router = useRouter();
   const [tab, setTab] = useState<"monitoring" | "verifikasi">(initialTab);
   const [modalJadwal, setModalJadwal] = useState(false);
+  const [detailItem, setDetailItem] = useState<KunjunganSalesDTO | null>(null);
   const [fotoModal, setFotoModal] = useState<{ url: string; title: string } | null>(
     null
   );
@@ -886,31 +335,174 @@ export function KunjunganSalesAdmin({
 
               {antrianBatal.length > 0 && (
                 <div className="space-y-3">
-                  <h2 className="text-sm font-bold uppercase tracking-wide text-red-800">
-                    Pengajuan Pembatalan Kunjungan ({antrianBatal.length})
-                  </h2>
-                  {antrianBatal.map((it) => (
-                    <VerifikasiBatalCard
-                      key={it.id}
-                      item={it}
-                      onPreviewFoto={(url, title) => setFotoModal({ url, title })}
-                    />
-                  ))}
+                  <div className="flex items-center gap-2">
+                    <Ban size={16} className="text-red-700" />
+                    <h2 className="text-sm font-bold uppercase tracking-wide text-red-800">
+                      Pengajuan Pembatalan Kunjungan ({antrianBatal.length})
+                    </h2>
+                  </div>
+                  <div className="space-y-2.5">
+                    {antrianBatal.map((it) => (
+                      <div
+                        key={it.id}
+                        className="flex flex-col justify-between gap-4 rounded-2xl border border-red-200 bg-white p-4 shadow-sm transition hover:border-red-300 md:flex-row md:items-center"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                              Pengajuan Batal
+                            </span>
+                            <span className="font-mono text-xs font-bold text-slate-900">
+                              {it.nomorKunjungan}
+                            </span>
+                            <span
+                              className={cn(
+                                "rounded-full border px-2 py-0.5 text-[10px] font-bold",
+                                badgeKategoriCls(it.kategori)
+                              )}
+                            >
+                              {KATEGORI_LABEL[it.kategori]}
+                            </span>
+                            {it.nomorPenawaran && (
+                              <span className="rounded bg-slate-900 px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
+                                {it.nomorPenawaran}
+                              </span>
+                            )}
+                            {it.fotoBuktiBatalUrl && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[10px] font-semibold text-red-700">
+                                <Camera size={10} /> Ada Foto Bukti
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="text-base font-bold text-slate-900">
+                            {it.customerNama}
+                            <span className="ml-2 text-xs font-normal text-slate-500">
+                              ({it.customerWilayah})
+                            </span>
+                          </div>
+
+                          <div className="line-clamp-2 rounded-lg border border-red-100 bg-red-50/60 px-3 py-1.5 text-xs text-red-950">
+                            <strong>Alasan Sales:</strong> {it.alasanBatal || "-"}
+                          </div>
+
+                          <div className="text-[11px] text-slate-500">
+                            Sales:{" "}
+                            <strong className="text-slate-700">{it.salesNama}</strong> ·
+                            Jadwal {it.tanggalJadwal}
+                            {it.diajukanBatalAtLabel
+                              ? ` · Diajukan ${it.diajukanBatalAtLabel}`
+                              : ""}
+                          </div>
+                        </div>
+
+                        <div className="shrink-0">
+                          <Link
+                            href={`/kunjungan-sales/verifikasi/${it.id}`}
+                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-red-700 md:w-auto"
+                          >
+                            Tinjau &amp; Verifikasi <ArrowRight size={14} />
+                          </Link>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
               {isSuperAdmin && antrianNego.length > 0 && (
                 <div className="space-y-3">
-                  <h2 className="text-sm font-bold uppercase tracking-wide text-amber-800">
-                    Pengajuan Negosiasi Harga ({antrianNego.length})
-                  </h2>
-                  {antrianNego.map((it) => (
-                    <VerifikasiNegoCard
-                      key={it.id}
-                      item={it}
-                      onPreviewFoto={(url, title) => setFotoModal({ url, title })}
-                    />
-                  ))}
+                  <div className="flex items-center gap-2">
+                    <BadgePercent size={16} className="text-amber-700" />
+                    <h2 className="text-sm font-bold uppercase tracking-wide text-amber-800">
+                      Pengajuan Negosiasi Harga ({antrianNego.length})
+                    </h2>
+                  </div>
+                  <div className="space-y-2.5">
+                    {antrianNego.map((it) => {
+                      const adaRugi = it.negoItems.some((n) => n.isRugiJikaNego);
+                      return (
+                        <div
+                          key={it.id}
+                          className="flex flex-col justify-between gap-4 rounded-2xl border border-amber-200 bg-white p-4 shadow-sm transition hover:border-amber-300 md:flex-row md:items-center"
+                        >
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                                Negosiasi Harga
+                              </span>
+                              <span className="font-mono text-xs font-bold text-slate-900">
+                                {it.nomorKunjungan}
+                              </span>
+                              {it.nomorPenawaran && (
+                                <span className="inline-flex items-center gap-1 rounded bg-slate-900 px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
+                                  <FileText size={10} /> {it.nomorPenawaran}
+                                </span>
+                              )}
+                              {it.pajakPersenPenawaran > 0 && (
+                                <span className="rounded bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800">
+                                  Incl. PPN {it.pajakPersenPenawaran}%
+                                </span>
+                              )}
+                              {adaRugi && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700">
+                                  <AlertTriangle size={10} /> Ada Item Di Bawah Modal
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="text-base font-bold text-slate-900">
+                              {it.customerNama}
+                              <span className="ml-2 text-xs font-normal text-slate-500">
+                                ({it.customerWilayah})
+                              </span>
+                            </div>
+
+                            {it.negoItems.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {it.negoItems.slice(0, 3).map((n) => (
+                                  <span
+                                    key={n.id}
+                                    className="rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-1 text-[11px] text-amber-950"
+                                  >
+                                    <span className="font-semibold">{n.namaBarang}</span>:{" "}
+                                    <span className="font-mono text-slate-500 line-through">
+                                      {formatRupiah(n.hargaAwalPerSatuan)}
+                                    </span>{" "}
+                                    →{" "}
+                                    <span className="font-mono font-bold text-amber-900">
+                                      {formatRupiah(n.hargaNegoPerSatuan)}/{n.satuan}
+                                    </span>
+                                  </span>
+                                ))}
+                                {it.negoItems.length > 3 && (
+                                  <span className="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-600">
+                                    +{it.negoItems.length - 3} item lainnya
+                                  </span>
+                                )}
+                              </div>
+                            )}
+
+                            <div className="text-[11px] text-slate-500">
+                              Sales:{" "}
+                              <strong className="text-slate-700">{it.salesNama}</strong> ·
+                              Check-in {it.checkinAtLabel ?? "-"}
+                              {it.catatanNego ? ` · Catatan: "${it.catatanNego}"` : ""}
+                            </div>
+                          </div>
+
+                          <div className="shrink-0">
+                            <Link
+                              href={`/kunjungan-sales/verifikasi/${it.id}`}
+                              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-amber-700 md:w-auto"
+                            >
+                              Tinjau &amp; Verifikasi <ArrowRight size={14} />
+                            </Link>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </>
@@ -959,6 +551,7 @@ export function KunjunganSalesAdmin({
                 <option value="SELESAI">Selesai</option>
                 <option value="MENUNGGU_VERIFIKASI_NEGO">Menunggu Verifikasi Nego</option>
                 <option value="MENUNGGU_VERIFIKASI_BATAL">Menunggu Verifikasi Batal</option>
+                <option value="MENUNGGU_VERIFIKASI_CUSTOMER">Menunggu Verifikasi Customer Baru</option>
                 <option value="NEGO_DISETUJUI">Nego Disetujui</option>
                 <option value="NEGO_DITOLAK">Nego Ditolak</option>
                 <option value="DIBATALKAN">Dibatalkan</option>
@@ -981,7 +574,7 @@ export function KunjunganSalesAdmin({
                   <th className="px-4 py-3">Kategori</th>
                   <th className="px-4 py-3">Absen GPS &amp; Foto</th>
                   <th className="px-4 py-3">Ringkasan Hasil</th>
-                  <th className="px-4 py-3 text-center">Status</th>
+                  <th className="px-4 py-3 text-center">Status &amp; Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1135,18 +728,35 @@ export function KunjunganSalesAdmin({
                         </ul>
                       )}
                       {k.negoItems.length > 0 && (
-                        <ul className="mb-1 space-y-0.5">
+                        <ul className="mb-1 space-y-1">
                           {k.negoItems.map((n) => (
                             <li key={n.id} className="font-medium text-orange-900">
-                              • {n.namaBarang}: Nego{" "}
-                              <span className="font-mono font-bold">
-                                {formatRupiah(n.hargaNegoPerSatuan)}/{n.satuan}
-                              </span>
-                              {n.hargaDisetujuiSatuan !== null && (
-                                <span className="ml-1 text-emerald-700">
-                                  (ACC {formatRupiah(n.hargaDisetujuiSatuan)})
+                              <div>
+                                • {n.namaBarang}: Nego{" "}
+                                <span className="font-mono font-bold">
+                                  {formatRupiah(n.hargaNegoPerSatuan)}/{n.satuan}
                                 </span>
-                              )}
+                                {n.hargaDisetujuiSatuan !== null && (
+                                  <span className="ml-1 text-emerald-700">
+                                    (ACC {formatRupiah(n.hargaDisetujuiSatuan)})
+                                  </span>
+                                )}
+                              </div>
+                              {n.hargaDisetujuiSatuan !== null &&
+                                n.hargaJualNonCrnAcc !== null && (
+                                  <div className="pl-3 font-mono text-[10px] text-slate-600">
+                                    Input Admin: Harga Jual{" "}
+                                    <b className="text-slate-900">
+                                      {formatRupiah(n.hargaJualNonCrnAcc)}
+                                    </b>{" "}
+                                    · CRN{" "}
+                                    <b className="text-purple-800">
+                                      {formatRupiah(
+                                        n.crnDisetujuiPerUnit ?? n.crnPerUnit
+                                      )}
+                                    </b>
+                                  </div>
+                                )}
                             </li>
                           ))}
                         </ul>
@@ -1171,16 +781,27 @@ export function KunjunganSalesAdmin({
                         >
                           {STATUS_KUNJUNGAN_LABEL[k.status] ?? k.status}
                         </span>
-                        {((k.status === "MENUNGGU_VERIFIKASI_NEGO" &&
+                        <button
+                          type="button"
+                          onClick={() => setDetailItem(k)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100"
+                        >
+                          <Eye size={12} /> Detail
+                        </button>
+                        {(((k.status === "MENUNGGU_VERIFIKASI_NEGO" ||
+                          k.status === "MENUNGGU_VERIFIKASI_CUSTOMER") &&
                           isSuperAdmin) ||
                           k.status === "MENUNGGU_VERIFIKASI_BATAL") && (
-                          <button
-                            type="button"
-                            onClick={() => setTab("verifikasi")}
+                          <Link
+                            href={
+                              k.status === "MENUNGGU_VERIFIKASI_CUSTOMER"
+                                ? `/kunjungan-sales/verifikasi/customer/${k.customerId}`
+                                : `/kunjungan-sales/verifikasi/${k.id}`
+                            }
                             className="text-[11px] font-semibold text-orange-700 hover:underline"
                           >
                             Verifikasi Sekarang →
-                          </button>
+                          </Link>
                         )}
                         {k.status === "TERJADWAL" && (
                           <button
@@ -1512,10 +1133,18 @@ export function KunjunganSalesAdmin({
         </form>
       </Dialog>
 
+      {/* Modal Detail Kunjungan Sales */}
+      <KunjunganDetailModal
+        item={detailItem}
+        isSuperAdmin={isSuperAdmin}
+        onClose={() => setDetailItem(null)}
+        onPreviewFoto={(url, title) => setFotoModal({ url, title })}
+      />
+
       {/* Lightbox Preview Foto */}
       {fotoModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4"
           onClick={() => setFotoModal(null)}
         >
           <div

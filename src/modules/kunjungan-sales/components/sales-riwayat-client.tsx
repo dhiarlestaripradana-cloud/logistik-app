@@ -1,15 +1,31 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Camera, FileText, MapPin, Search, X } from "lucide-react";
+import Link from "next/link";
+import {
+  Camera,
+  ChevronRight,
+  FileText,
+  MapPin,
+  Package,
+  Search,
+} from "lucide-react";
 import { cn } from "@/lib/utils/cn";
-import { formatRupiah } from "@/lib/utils/date";
 import type { KunjunganSalesDTO } from "../queries";
 import {
   KATEGORI_LABEL,
   STATUS_KUNJUNGAN_LABEL,
   type KategoriKunjungan,
 } from "../schema";
+
+function hitungFotoBukti(k: KunjunganSalesDTO): number {
+  let n = 0;
+  if (k.fotoLokasiUrl) n += 1;
+  if (k.fotoHasilTrialUrl) n += 1;
+  if (k.fotoPenawaranUrl) n += 1;
+  if (k.fotoBuktiBatalUrl) n += 1;
+  return n;
+}
 
 export function SalesRiwayatClient({
   riwayat,
@@ -23,9 +39,6 @@ export function SalesRiwayatClient({
     return "VISIT";
   });
   const [cari, setCari] = useState("");
-  const [fotoModal, setFotoModal] = useState<{ url: string; title: string } | null>(
-    null
-  );
 
   const countByKategori = useMemo(
     () => ({
@@ -40,13 +53,11 @@ export function SalesRiwayatClient({
     () => ({
       VISIT: riwayat.filter(
         (k) =>
-          k.kategori === "VISIT" &&
-          k.status === "MENUNGGU_VERIFIKASI_BATAL"
+          k.kategori === "VISIT" && k.status === "MENUNGGU_VERIFIKASI_BATAL"
       ).length,
       TRIAL: riwayat.filter(
         (k) =>
-          k.kategori === "TRIAL" &&
-          k.status === "MENUNGGU_VERIFIKASI_BATAL"
+          k.kategori === "TRIAL" && k.status === "MENUNGGU_VERIFIKASI_BATAL"
       ).length,
       PENAWARAN: riwayat.filter(
         (k) =>
@@ -65,6 +76,7 @@ export function SalesRiwayatClient({
       if (!q) return true;
       return (
         k.customerNama.toLowerCase().includes(q) ||
+        k.customerWilayah.toLowerCase().includes(q) ||
         k.nomorKunjungan.toLowerCase().includes(q) ||
         (k.nomorPenawaran ?? "").toLowerCase().includes(q)
       );
@@ -108,7 +120,7 @@ export function SalesRiwayatClient({
           Riwayat &amp; Status Nego
         </h1>
         <p className="text-xs text-slate-500">
-          Pantau hasil kunjungan selesai dan keputusan verifikasi nego dari Super Admin.
+          Tap kartu riwayat untuk melihat detail lengkap hasil kunjungan, foto bukti, &amp; dokumen SPH.
         </p>
       </div>
 
@@ -176,173 +188,101 @@ export function SalesRiwayatClient({
         </div>
       ) : (
         <div className="space-y-3">
-          {listTampil.map((k) => (
-            <div
-              key={k.id}
-              className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-mono text-[11px] font-bold text-slate-500">
-                    {k.nomorKunjungan}
+          {listTampil.map((k) => {
+            const jumlahFoto = hitungFotoBukti(k);
+            return (
+              <Link
+                key={k.id}
+                href={`/sales/${k.id}`}
+                className="block space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs transition active:scale-[0.99] hover:border-emerald-400"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono text-[11px] font-bold text-slate-500">
+                      {k.nomorKunjungan}
+                    </span>
+                    {k.sumber === "DADAKAN" && (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                        Dadakan
+                      </span>
+                    )}
+                  </div>
+                  <span
+                    className={cn(
+                      "rounded-full px-2.5 py-0.5 text-[10px] font-bold",
+                      k.status === "SELESAI" || k.status === "NEGO_DISETUJUI"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : k.status === "MENUNGGU_VERIFIKASI_NEGO" ||
+                            k.status === "MENUNGGU_VERIFIKASI_BATAL" ||
+                            k.status === "MENUNGGU_VERIFIKASI_CUSTOMER"
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-red-100 text-red-700"
+                    )}
+                  >
+                    {STATUS_KUNJUNGAN_LABEL[k.status] ?? k.status}
                   </span>
-                  {k.sumber === "DADAKAN" && (
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                      Dadakan
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="truncate text-base font-bold text-slate-900">
+                      {k.customerNama}
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-1 text-xs text-slate-500">
+                      <MapPin size={12} className="shrink-0 text-slate-400" />
+                      <span className="truncate">
+                        {k.customerWilayah} · {k.checkinAtLabel ?? k.tanggalJadwal}
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronRight size={20} className="shrink-0 text-emerald-700" />
+                </div>
+
+                {k.keteranganHasil && (
+                  <p className="line-clamp-2 text-xs text-slate-600">
+                    {k.keteranganHasil}
+                  </p>
+                )}
+
+                {k.catatanVerifikasi && (
+                  <div
+                    className={cn(
+                      "line-clamp-1 rounded-lg px-2.5 py-1.5 text-[11px] font-medium",
+                      k.status === "NEGO_DISETUJUI"
+                        ? "bg-emerald-50 text-emerald-900"
+                        : "bg-red-50 text-red-800"
+                    )}
+                  >
+                    <strong>Super Admin:</strong> {k.catatanVerifikasi}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+                  {jumlahFoto > 0 && (
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
+                      <Camera size={11} className="text-emerald-700" />
+                      {jumlahFoto} Foto
                     </span>
                   )}
-                </div>
-                <span
-                  className={cn(
-                    "rounded-full px-2.5 py-0.5 text-[10px] font-bold",
-                    k.status === "SELESAI" || k.status === "NEGO_DISETUJUI"
-                      ? "bg-emerald-100 text-emerald-800"
-                      : k.status === "MENUNGGU_VERIFIKASI_NEGO" ||
-                          k.status === "MENUNGGU_VERIFIKASI_BATAL" ||
-                          k.status === "MENUNGGU_VERIFIKASI_CUSTOMER"
-                        ? "bg-amber-100 text-amber-800"
-                        : "bg-red-100 text-red-700"
+                  {k.trialItems.length > 0 && (
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-purple-50 px-2 py-0.5 font-semibold text-purple-800">
+                      <Package size={11} />
+                      {k.trialItems.length} Barang Trial
+                    </span>
                   )}
-                >
-                  {STATUS_KUNJUNGAN_LABEL[k.status] ?? k.status}
-                </span>
-              </div>
-
-              <div>
-                <div className="text-base font-bold text-slate-900">
-                  {k.customerNama}
-                </div>
-                <div className="text-xs text-slate-500">
-                  {k.checkinAtLabel ?? k.tanggalJadwal}
-                </div>
-              </div>
-
-              {k.trialItems.length > 0 && (
-                <div className="rounded-xl bg-purple-50 px-3 py-2 text-xs text-purple-900">
-                  <div className="font-bold">Barang Trial:</div>
-                  {k.trialItems.map((t) => (
-                    <div key={t.id}>
-                      • {t.namaBarang} — {t.qty} {t.satuan}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {k.negoItems.length > 0 && (
-                <div className="rounded-xl bg-orange-50 px-3 py-2 text-xs text-orange-950">
-                  <div className="font-bold">
-                    Negosiasi {k.nomorPenawaran ?? ""}:
-                  </div>
-                  {k.negoItems.map((n) => (
-                    <div key={n.id} className="mt-0.5">
-                      • {n.namaBarang}: Ajuan{" "}
-                      <strong>{formatRupiah(n.hargaNegoPerSatuan)}</strong>
-                      {n.hargaDisetujuiSatuan !== null && (
-                        <span className="ml-1 font-bold text-emerald-700">
-                          → ACC {formatRupiah(n.hargaDisetujuiSatuan)}
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {k.alasanBatal && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-950">
-                  <div className="font-bold">
-                    Alasan Pengajuan Batal
-                    {k.diajukanBatalAtLabel ? ` (${k.diajukanBatalAtLabel})` : ""}:
-                  </div>
-                  <div className="mt-0.5">{k.alasanBatal}</div>
-                </div>
-              )}
-
-              {k.catatanVerifikasi && (
-                <div
-                  className={cn(
-                    "rounded-xl px-3 py-2 text-xs font-medium",
-                    k.status === "NEGO_DISETUJUI"
-                      ? "bg-emerald-50 text-emerald-900"
-                      : "bg-red-50 text-red-800"
+                  {k.nomorPenawaran && (
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-orange-50 px-2 py-0.5 font-semibold text-orange-800">
+                      <FileText size={11} />
+                      {k.nomorPenawaran}
+                    </span>
                   )}
-                >
-                  <strong>Catatan Super Admin:</strong> {k.catatanVerifikasi}
+                  <span className="ml-auto text-[10px] font-semibold text-emerald-700">
+                    Lihat detail →
+                  </span>
                 </div>
-              )}
-
-              {k.keteranganHasil && (
-                <p className="text-xs text-slate-600">{k.keteranganHasil}</p>
-              )}
-
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                {k.fotoBuktiBatalUrl && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setFotoModal({
-                        url: k.fotoBuktiBatalUrl!,
-                        title: `Bukti Batal — ${k.customerNama}`,
-                      })
-                    }
-                    className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900"
-                  >
-                    <Camera size={12} /> Bukti Batal
-                  </button>
-                )}
-                {k.latitude !== null && k.longitude !== null && (
-                  <a
-                    href={`https://www.google.com/maps?q=${k.latitude},${k.longitude}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700"
-                  >
-                    <MapPin size={12} className="text-emerald-600" /> Lihat Peta
-                  </a>
-                )}
-                {k.penawaranId && (
-                  <a
-                    href={`/api/penawaran/${k.penawaranId}/pdf`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white"
-                  >
-                    <FileText size={12} /> PDF SPH Terbaru
-                  </a>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {fotoModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
-          onClick={() => setFotoModal(null)}
-        >
-          <div
-            className="relative max-h-[90vh] w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-              <div className="truncate text-xs font-bold text-slate-900">
-                {fotoModal.title}
-              </div>
-              <button
-                type="button"
-                onClick={() => setFotoModal(null)}
-                className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
-              >
-                <X size={16} />
-              </button>
-            </div>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={fotoModal.url}
-              alt={fotoModal.title}
-              className="max-h-[75vh] w-full object-contain bg-slate-950"
-            />
-          </div>
+              </Link>
+            );
+          })}
         </div>
       )}
     </div>

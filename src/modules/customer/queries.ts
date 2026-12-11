@@ -245,3 +245,10 @@ export async function getPendingCustomersList(): Promise<PendingCustomerDTO[]> {
     };
   });
 }
+
+export async function getPendingCustomerById(
+  customerId: string
+): Promise<PendingCustomerDTO | null> {
+  const list = await getPendingCustomersList();
+  return list.find((c) => c.id === customerId) ?? null;
+}

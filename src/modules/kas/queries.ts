@@ -1,6 +1,22 @@
 import { Prisma, type MetodeKas } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { formatTanggalID, parseDateOnlyUTC, toMoney } from "@/lib/utils/date";
+import {
+  formatTanggalID,
+  formatWaktuWIB,
+  parseDateOnlyUTC,
+  toMoney,
+} from "@/lib/utils/date";
+
+export type RiwayatEditKasDTO = {
+  id: string;
+  sumber: string;
+  alasanEdit: string;
+  ringkasanPerubahan: string;
+  nominalSebelum: number;
+  nominalSesudah: number;
+  editedByNama: string;
+  createdAtLabel: string;
+};
 
 export type ArusKasDTO = {
   id: string;
@@ -8,6 +24,7 @@ export type ArusKasDTO = {
   cabangId: string | null;
   cabangNama: string;
   tanggal: string;
+  tanggalInput: string;
   tipe: "MASUK" | "KELUAR";
   metodeKas: "TUNAI" | "REKENING";
   kategori: string;
@@ -18,6 +35,13 @@ export type ArusKasDTO = {
   saldoSesudah: number;
   dibuatOleh: string;
   sumber: "MANUAL" | "OPERASIONAL" | "TRIP";
+  operasionalData: {
+    id: string;
+    jumlah: number;
+    hargaSatuan: number;
+    totalHarga: number;
+  } | null;
+  riwayatEdit: RiwayatEditKasDTO[];
 };
 
 export type FilterKas = {
@@ -112,8 +136,14 @@ export async function getArusKasList(filter?: FilterKas): Promise<ArusKasDTO[]> 
       include: {
         cabang: { select: { nama: true } },
         pembuat: { select: { nama: true } },
-        operasional: { select: { id: true } },
+        operasional: {
+          select: { id: true, jumlah: true, hargaSatuan: true, totalHarga: true },
+        },
         perjalanan: { select: { nomorSj: true } },
+        riwayatEdit: {
+          include: { editedBy: { select: { nama: true } } },
+          orderBy: { createdAt: "desc" },
+        },
       },
       orderBy: [{ tanggal: "asc" }, { createdAt: "asc" }, { nomorRef: "asc" }],
     }),
@@ -137,6 +167,7 @@ export async function getArusKasList(filter?: FilterKas): Promise<ArusKasDTO[]> 
       cabangId: r.cabangId,
       cabangNama: r.cabang?.nama ?? "Bekasi",
       tanggal: formatTanggalID(r.tanggal),
+      tanggalInput: r.tanggal.toISOString().slice(0, 10),
       tipe: r.tipe,
       metodeKas: r.metodeKas,
       kategori: r.kategori,
@@ -147,6 +178,24 @@ export async function getArusKasList(filter?: FilterKas): Promise<ArusKasDTO[]> 
       saldoSesudah: running,
       dibuatOleh: r.pembuat.nama,
       sumber: r.operasional ? "OPERASIONAL" : r.perjalanan ? "TRIP" : "MANUAL",
+      operasionalData: r.operasional
+        ? {
+            id: r.operasional.id,
+            jumlah: Number(r.operasional.jumlah),
+            hargaSatuan: Number(r.operasional.hargaSatuan),
+            totalHarga: Number(r.operasional.totalHarga),
+          }
+        : null,
+      riwayatEdit: r.riwayatEdit.map((h) => ({
+        id: h.id,
+        sumber: h.sumber,
+        alasanEdit: h.alasanEdit,
+        ringkasanPerubahan: h.ringkasanPerubahan,
+        nominalSebelum: Number(h.nominalSebelum),
+        nominalSesudah: Number(h.nominalSesudah),
+        editedByNama: h.editedBy.nama,
+        createdAtLabel: formatWaktuWIB(h.createdAt),
+      })),
     };
   });
 
@@ -351,6 +400,7 @@ export async function getBukuKas(
       cabangId: r.cabangId,
       cabangNama: r.cabang?.nama ?? "Bekasi",
       tanggal: formatTanggalID(r.tanggal),
+      tanggalInput: r.tanggal.toISOString().slice(0, 10),
       tipe: r.tipe,
       metodeKas: r.metodeKas,
       kategori: r.kategori,
@@ -361,6 +411,8 @@ export async function getBukuKas(
       saldoSesudah: running,
       dibuatOleh: r.pembuat.nama,
       sumber: r.operasional ? "OPERASIONAL" : r.perjalanan ? "TRIP" : "MANUAL",
+      operasionalData: null,
+      riwayatEdit: [],
     };
   });
 

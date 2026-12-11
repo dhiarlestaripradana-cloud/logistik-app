@@ -40,7 +40,7 @@ function revalidateSalesPaths(id?: string) {
   revalidatePath("/sales/riwayat");
   if (id) revalidatePath(`/sales/${id}`);
   revalidatePath("/customer");
-  revalidatePath("/penawaran");
+  revalidatePath("/penawaran", "layout");
   revalidatePath("/dashboard");
 }
 
@@ -931,6 +931,7 @@ export async function submitKunjunganSales(
           qty: number;
           hargaAwalPerSatuan: number;
           hargaNegoPerSatuan: number;
+          crnAwalPerUnit: number;
         }> = [];
 
         for (const ni of negoInputs) {
@@ -958,6 +959,7 @@ export async function submitKunjunganSales(
             qty,
             hargaAwalPerSatuan,
             hargaNegoPerSatuan: toMoney(ni.hargaNegoPerSatuan),
+            crnAwalPerUnit: toMoney(Number(pi.crnPerUnit ?? 0)),
           });
         }
 
@@ -1062,31 +1064,59 @@ export async function verifikasiNegoSales(
         const overrideMap = new Map(
           (d.itemsDisetujui ?? []).map((x) => [
             x.negoItemId,
-            toMoney(x.hargaDisetujuiSatuan),
+            {
+              hargaDisetujuiSatuan: toMoney(x.hargaDisetujuiSatuan),
+              crnDisetujuiPerUnit:
+                x.crnDisetujuiPerUnit !== undefined
+                  ? toMoney(x.crnDisetujuiPerUnit)
+                  : undefined,
+            },
           ])
         );
 
         for (const ni of kunj.negoItems) {
+          const override = overrideMap.get(ni.id);
           const hargaFinalSatuan =
-            overrideMap.get(ni.id) ?? toMoney(Number(ni.hargaNegoPerSatuan));
-
-          await tx.negoPenawaranItem.update({
-            where: { id: ni.id },
-            data: { hargaDisetujuiSatuan: hargaFinalSatuan },
-          });
+            override?.hargaDisetujuiSatuan ??
+            toMoney(Number(ni.hargaNegoPerSatuan));
 
           const pi = ni.penawaranItem;
           const qty = Number(pi.qty) || 1;
+          const crnLama = toMoney(Number(pi.crnPerUnit ?? 0));
+          const crnBaru =
+            override?.crnDisetujuiPerUnit !== undefined
+              ? override.crnDisetujuiPerUnit
+              : crnLama;
+
+          const hargaPdfSebelum = toMoney(Number(ni.hargaAwalPerSatuan));
+          const hargaNonCrnSebelum = Math.max(
+            0,
+            toMoney(hargaPdfSebelum / ppnMult - crnLama)
+          );
+          const hargaNonCrnSesudah = Math.max(
+            0,
+            toMoney(hargaFinalSatuan / ppnMult - crnBaru)
+          );
+          const markupLama = Number(pi.markupPersen ?? 0);
+
+          await tx.negoPenawaranItem.update({
+            where: { id: ni.id },
+            data: {
+              hargaDisetujuiSatuan: hargaFinalSatuan,
+              crnDisetujuiPerUnit: crnBaru,
+            },
+          });
+
           // Jika SPH Include PPN, konversi harga disetujui (basis PDF) kembali ke DPP (Exclude PPN)
           // agar saat PDF dicetak ulang nominalnya tepat sama dengan harga yang disetujui Super Admin
           const hargaJualFinalBaru = toMoney((hargaFinalSatuan / ppnMult) * qty);
 
-          // Hitung ulang markupPersen efektif secara konsisten agar panel internal akurat
+          // Hitung ulang markupPersen efektif dengan CRN baru secara konsisten
           const hppSnap = Number(pi.hppSnapshot) || 0;
           const totalKemasan = pi.kemasanDariKita
             ? Number(pi.biayaKemasan ?? 0) * Math.max(1, Number(pi.qtyKemasan ?? 1))
             : 0;
-          const totalCrn = Number(pi.crnPerUnit ?? 0) * qty;
+          const totalCrn = toMoney(crnBaru * qty);
           const totalOngkir = Number(pi.ongkirPerSatuan ?? 0) * qty;
           const netBarangPerSatuan =
             (hargaJualFinalBaru - totalKemasan - totalCrn - totalOngkir) / qty;
@@ -1099,9 +1129,35 @@ export async function verifikasiNegoSales(
             where: { id: pi.id },
             data: {
               hargaJualFinal: hargaJualFinalBaru,
+              crnPerUnit: crnBaru,
               markupPersen: markupBaru,
             },
           });
+
+          if (kunj.penawaranId) {
+            await tx.riwayatPerubahanPenawaran.create({
+              data: {
+                penawaranId: kunj.penawaranId,
+                sumber: "VERIFIKASI_NEGO",
+                nomorKunjungan: kunj.nomorKunjungan,
+                namaBarang: ni.namaBarang,
+                satuan: ni.satuan,
+                qty,
+                hargaPdfSebelum,
+                hargaPdfSesudah: hargaFinalSatuan,
+                hargaNonCrnSebelum,
+                hargaNonCrnSesudah,
+                crnSebelum: crnLama,
+                crnSesudah: crnBaru,
+                markupPersenSebelum: markupLama,
+                markupPersenSesudah: markupBaru,
+                diubahOlehNama: ctx.nama || "Super Admin",
+                catatan:
+                  d.catatanVerifikasi?.trim() ||
+                  `Verifikasi negosiasi ${kunj.nomorKunjungan} (ajuan cust ${ni.hargaNegoPerSatuan.toString()})`,
+              },
+            });
+          }
         }
 
         if (kunj.penawaranId) {

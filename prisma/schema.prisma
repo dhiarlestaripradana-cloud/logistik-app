@@ -227,8 +227,9 @@ model User {
   customerDiajukan Customer[]            @relation("PengajuCustomer")
   customerVerif    Customer[]            @relation("VerifikatorCustomer")
   arusKas          ArusKas[]
-  operasionalLain OperasionalLain[]
-  sjEksternal     SuratJalanEksternal[]
+  riwayatEditKas   RiwayatEditKas[]      @relation("EditorKas")
+  operasionalLain  OperasionalLain[]
+  sjEksternal      SuratJalanEksternal[]
 
   @@index([role])
   @@index([cabangId])
@@ -507,12 +508,35 @@ model ArusKas {
   perjalanan  Perjalanan?      @relation(fields: [perjalananId], references: [id])
   pembuat     User             @relation(fields: [dibuatOleh], references: [id])
   operasional OperasionalLain?
+  riwayatEdit RiwayatEditKas[]
 
   @@index([tanggal])
   @@index([kategori])
   @@index([cabangId])
   @@index([cabangId, metodeKas])
   @@map("arus_kas")
+}
+
+model RiwayatEditKas {
+  id                 String    @id @default(uuid())
+  arusKasId          String    @map("arus_kas_id")
+  sumber             String    @db.VarChar(20)
+  alasanEdit         String    @map("alasan_edit") @db.Text
+  ringkasanPerubahan String    @map("ringkasan_perubahan") @db.Text
+  nominalSebelum     Decimal   @map("nominal_sebelum") @db.Decimal(14, 2)
+  nominalSesudah     Decimal   @map("nominal_sesudah") @db.Decimal(14, 2)
+  metodeKasSebelum   MetodeKas @map("metode_kas_sebelum")
+  metodeKasSesudah   MetodeKas @map("metode_kas_sesudah")
+  tipeSebelum        TipeKas   @map("tipe_sebelum")
+  tipeSesudah        TipeKas   @map("tipe_sesudah")
+  editedById         String    @map("edited_by_id")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  arusKas  ArusKas @relation(fields: [arusKasId], references: [id], onDelete: Cascade)
+  editedBy User    @relation("EditorKas", fields: [editedById], references: [id])
+
+  @@index([arusKasId, createdAt])
+  @@map("riwayat_edit_kas")
 }
 
 // ------------------------- 10. OPERASIONAL LAIN (BARU) -------------------------
@@ -769,9 +793,10 @@ model SuratPenawaran {
   status        String   @default("DRAFT") // "DRAFT" | "DEAL"
   catatan       String?  @db.Text
 
-  cabangHarga    Cabang?          @relation(fields: [cabangHargaId], references: [id], onDelete: SetNull)
-  items          PenawaranItem[]
-  kunjunganSales KunjunganSales[]
+  cabangHarga      Cabang?                     @relation(fields: [cabangHargaId], references: [id], onDelete: SetNull)
+  items            PenawaranItem[]
+  kunjunganSales   KunjunganSales[]
+  riwayatPerubahan RiwayatPerubahanPenawaran[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -813,6 +838,35 @@ model PenawaranItem {
   @@index([produkId])
   @@index([bahanMurniId])
   @@map("penawaran_item")
+}
+
+// ------------------------- 20b. RIWAYAT PERUBAHAN SURAT PENAWARAN -------------------------
+
+model RiwayatPerubahanPenawaran {
+  id                  String   @id @default(cuid())
+  penawaranId         String   @map("penawaran_id")
+  sumber              String   @db.VarChar(30) // "VERIFIKASI_NEGO" | "EDIT_MANUAL"
+  nomorKunjungan      String?  @map("nomor_kunjungan") @db.VarChar(30)
+  namaBarang          String   @map("nama_barang") @db.VarChar(160)
+  satuan              String   @db.VarChar(30)
+  qty                 Float
+  hargaPdfSebelum     Decimal  @map("harga_pdf_sebelum") @db.Decimal(12, 2)
+  hargaPdfSesudah     Decimal  @map("harga_pdf_sesudah") @db.Decimal(12, 2)
+  hargaNonCrnSebelum  Decimal  @map("harga_non_crn_sebelum") @db.Decimal(12, 2)
+  hargaNonCrnSesudah  Decimal  @map("harga_non_crn_sesudah") @db.Decimal(12, 2)
+  crnSebelum          Decimal  @default(0) @map("crn_sebelum") @db.Decimal(12, 2)
+  crnSesudah          Decimal  @default(0) @map("crn_sesudah") @db.Decimal(12, 2)
+  markupPersenSebelum Float    @default(0) @map("markup_persen_sebelum")
+  markupPersenSesudah Float    @default(0) @map("markup_persen_sesudah")
+  diubahOlehNama      String   @map("diubah_oleh_nama") @db.VarChar(100)
+  catatan             String?  @db.Text
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  penawaran SuratPenawaran @relation(fields: [penawaranId], references: [id], onDelete: Cascade)
+
+  @@index([penawaranId])
+  @@index([createdAt])
+  @@map("riwayat_perubahan_penawaran")
 }
 
 // ------------------------- 21. PENGATURAN KATALOG HARGA (Lock Margin & PPN) -------------------------
@@ -939,6 +993,8 @@ model NegoPenawaranItem {
   hargaAwalPerSatuan   Decimal  @map("harga_awal_per_satuan") @db.Decimal(12, 2)
   hargaNegoPerSatuan   Decimal  @map("harga_nego_per_satuan") @db.Decimal(12, 2)
   hargaDisetujuiSatuan Decimal? @map("harga_disetujui_satuan") @db.Decimal(12, 2)
+  crnAwalPerUnit       Decimal  @default(0) @map("crn_awal_per_unit") @db.Decimal(12, 2)
+  crnDisetujuiPerUnit  Decimal? @map("crn_disetujui_per_unit") @db.Decimal(12, 2)
 
   kunjungan     KunjunganSales @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
   penawaranItem PenawaranItem  @relation(fields: [penawaranItemId], references: [id], onDelete: Cascade)

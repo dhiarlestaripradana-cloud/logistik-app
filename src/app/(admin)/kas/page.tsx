@@ -217,6 +217,7 @@ export default async function KasPage({
         <KasClient
           data={data}
           canInputManual={canInputManual}
+          isSuperAdmin={ctx.isSuperAdmin}
           showCabangColumn={canChooseCabang && !scopedCabangId}
           cabangs={cabangAktif}
           defaultCabangId={scopedCabangId ?? undefined}

@@ -25,11 +25,16 @@ export type NegoItemDTO = {
   hargaAwalPerSatuan: number;
   hargaNegoPerSatuan: number;
   hargaDisetujuiSatuan: number | null;
-  // Khusus Super Admin (0 untuk Sales / non-SuperAdmin)
+  hargaJualNonCrnAwal: number;
+  hargaJualNonCrnAcc: number | null;
+  // Khusus Super Admin (0 untuk Sales / non-SuperAdmin untuk HPP & Margin)
   hppSnapshot: number;
   hppTerbaru: number;
   ongkirPerSatuan: number;
   crnPerUnit: number;
+  crnAwalPerUnit: number;
+  crnDisetujuiPerUnit: number | null;
+  markupPersenAwal: number;
   biayaKemasanPerUnit: number;
   marginJikaNegoSatuan: number;
   marginJikaNegoTotal: number;
@@ -154,6 +159,7 @@ export async function getKunjunganSalesList(
                 produkId: true,
                 bahanMurniId: true,
                 hppSnapshot: true,
+                markupPersen: true,
                 ongkirPerSatuan: true,
                 crnPerUnit: true,
                 kemasanDariKita: true,
@@ -206,6 +212,26 @@ export async function getKunjunganSalesList(
           ? toMoney(Number(ni.hargaDisetujuiSatuan))
           : null;
 
+      const crnPerUnit = toMoney(Number(pi.crnPerUnit ?? 0));
+      const crnAwalRaw = Number(ni.crnAwalPerUnit ?? 0);
+      const crnAwalPerUnit =
+        crnAwalRaw > 0 || ni.crnDisetujuiPerUnit !== null
+          ? toMoney(crnAwalRaw)
+          : crnPerUnit;
+      const crnDisetujuiPerUnit =
+        ni.crnDisetujuiPerUnit !== null
+          ? toMoney(Number(ni.crnDisetujuiPerUnit))
+          : null;
+      const hargaJualNonCrnAwal = Math.max(
+        0,
+        toMoney(hargaAwalPerSatuan / ppnMult - crnAwalPerUnit)
+      );
+      const crnEffAcc = crnDisetujuiPerUnit ?? crnPerUnit;
+      const hargaJualNonCrnAcc =
+        hargaDisetujuiSatuan !== null
+          ? Math.max(0, toMoney(hargaDisetujuiSatuan / ppnMult - crnEffAcc))
+          : null;
+
       if (!includeInternalHpp || !liveMaps) {
         return {
           id: ni.id,
@@ -216,10 +242,15 @@ export async function getKunjunganSalesList(
           hargaAwalPerSatuan,
           hargaNegoPerSatuan,
           hargaDisetujuiSatuan,
+          hargaJualNonCrnAwal,
+          hargaJualNonCrnAcc,
           hppSnapshot: 0,
           hppTerbaru: 0,
           ongkirPerSatuan: 0,
-          crnPerUnit: 0,
+          crnPerUnit,
+          crnAwalPerUnit,
+          crnDisetujuiPerUnit,
+          markupPersenAwal: 0,
           biayaKemasanPerUnit: 0,
           marginJikaNegoSatuan: 0,
           marginJikaNegoTotal: 0,
@@ -234,7 +265,7 @@ export async function getKunjunganSalesList(
           ? (liveMaps.bahanHppMap.get(pi.bahanMurniId) ?? hppSnapshot)
           : hppSnapshot;
       const ongkirPerSatuan = toMoney(Number(pi.ongkirPerSatuan ?? 0));
-      const crnPerUnit = toMoney(Number(pi.crnPerUnit ?? 0));
+      const markupPersenAwal = Number(pi.markupPersen ?? 0);
       const totalKemasan = pi.kemasanDariKita
         ? toMoney(Number(pi.biayaKemasan ?? 0) * Math.max(1, Number(pi.qtyKemasan ?? 1)))
         : 0;
@@ -258,10 +289,15 @@ export async function getKunjunganSalesList(
         hargaAwalPerSatuan,
         hargaNegoPerSatuan,
         hargaDisetujuiSatuan,
+        hargaJualNonCrnAwal,
+        hargaJualNonCrnAcc,
         hppSnapshot,
         hppTerbaru,
         ongkirPerSatuan,
         crnPerUnit,
+        crnAwalPerUnit,
+        crnDisetujuiPerUnit,
+        markupPersenAwal,
         biayaKemasanPerUnit,
         marginJikaNegoSatuan,
         marginJikaNegoTotal,
@@ -335,6 +371,14 @@ export async function getKunjunganDetailForSales(
   salesId: string
 ): Promise<KunjunganSalesDTO | null> {
   const list = await getKunjunganSalesList({ salesId }, false);
+  return list.find((k) => k.id === kunjunganId) ?? null;
+}
+
+export async function getKunjunganSalesById(
+  kunjunganId: string,
+  includeInternalHpp = true
+): Promise<KunjunganSalesDTO | null> {
+  const list = await getKunjunganSalesList(undefined, includeInternalHpp);
   return list.find((k) => k.id === kunjunganId) ?? null;
 }
 

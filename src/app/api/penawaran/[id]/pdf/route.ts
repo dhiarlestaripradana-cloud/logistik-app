@@ -24,10 +24,13 @@ export const dynamic = "force-dynamic";
 // =====================================================================
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+  const sp = new URL(req.url).searchParams;
+  const isHtmlPreview = sp.get("format") === "html";
+  const isDownload = sp.get("download") === "1";
 
   let authorized = false;
   let salesUserId: string | null = null;
@@ -504,7 +507,7 @@ export async function GET(
       <div class="ttd-box">
         <div>Mengetahui,</div>
         <div class="ttd-space"></div>
-        <div class="ttd-line">Karti</div>
+        <div class="ttd-line">Karti/Yartini</div>
       </div>
       ${
         penawaran.namaSales && penawaran.namaSales.trim() !== ""
@@ -526,13 +529,23 @@ export async function GET(
 </body>
 </html>`;
 
+  if (isHtmlPreview) {
+    return new Response(html, {
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Sph-Filename": encodeURIComponent(safeFilename),
+      },
+    });
+  }
+
   try {
     const pdfBytes = await htmlToPdf(html, { landscape: false });
 
     return new Response(Buffer.from(pdfBytes), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `inline; filename="${safeFilename}"; filename*=UTF-8''${encodeURIComponent(
+        "Content-Disposition": `${isDownload ? "attachment" : "inline"}; filename="${safeFilename}"; filename*=UTF-8''${encodeURIComponent(
           safeFilename
         )}`,
         "Cache-Control": "no-store",

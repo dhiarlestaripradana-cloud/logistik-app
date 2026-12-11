@@ -89,3 +89,69 @@ export async function catatMutasiKasTx(
     },
   });
 }
+
+/**
+ * Hitung ulang seluruh `saldoSesudah` secara kronologis untuk satu pasangan (cabangId, metodeKas),
+ * dan TOLAK perubahan jika saldo akhir dompet menjadi minus (< 0).
+ */
+export async function rehitungSaldoDompetTx(
+  tx: Prisma.TransactionClient,
+  cabangId: string,
+  metodeKas: MetodeKas
+): Promise<number> {
+  const [cabang, rows] = await Promise.all([
+    tx.cabang.findUnique({ where: { id: cabangId }, select: { nama: true } }),
+    tx.arusKas.findMany({
+      where: { cabangId, metodeKas },
+      select: {
+        id: true,
+        tipe: true,
+        nominal: true,
+        saldoSesudah: true,
+      },
+      orderBy: [{ tanggal: "asc" }, { createdAt: "asc" }, { nomorRef: "asc" }],
+    }),
+  ]);
+
+  let running = 0;
+  const updates: Array<{ id: string; saldoSesudah: number }> = [];
+
+  for (const r of rows) {
+    const nom = Number(r.nominal);
+    running = toMoney(r.tipe === "MASUK" ? running + nom : running - nom);
+    if (toMoney(Number(r.saldoSesudah)) !== running) {
+      updates.push({ id: r.id, saldoSesudah: running });
+    }
+  }
+
+  if (running < 0) {
+    const labelDompet = metodeKas === "REKENING" ? "Dompet Rekening" : "Dompet Tunai";
+    const labelCabang = cabang ? ` Cabang ${cabang.nama}` : "";
+    throw new KasError(
+      `Perubahan ditolak: saldo ${labelDompet}${labelCabang} akan menjadi minus (${formatRupiah(running)}).`
+    );
+  }
+
+  for (const u of updates) {
+    await tx.arusKas.update({
+      where: { id: u.id },
+      data: { saldoSesudah: u.saldoSesudah },
+    });
+  }
+
+  return running;
+}
+
+export async function rehitungSaldoDompetTerkaitTx(
+  tx: Prisma.TransactionClient,
+  wallets: Array<{ cabangId: string | null | undefined; metodeKas: MetodeKas }>
+) {
+  const seen = new Set<string>();
+  for (const w of wallets) {
+    if (!w.cabangId) continue;
+    const key = `${w.cabangId}:${w.metodeKas}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    await rehitungSaldoDompetTx(tx, w.cabangId, w.metodeKas);
+  }
+}

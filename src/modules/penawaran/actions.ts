@@ -537,9 +537,15 @@ export async function updatePenawaran(
                 id: true,
                 produkId: true,
                 bahanMurniId: true,
+                namaAlias: true,
+                qty: true,
                 hppSnapshot: true,
                 markupPersen: true,
                 ongkirPerSatuan: true,
+                crnPerUnit: true,
+                hargaJualFinal: true,
+                produk: { select: { namaProduk: true, satuanTarget: true } },
+                bahanMurni: { select: { nama: true, satuan: true } },
                 _count: { select: { negoItems: true } },
               },
             },
@@ -701,6 +707,13 @@ export async function updatePenawaran(
 
         // Update in-place agar ID PenawaranItem lama tetap utuh (mencegah cascade delete
         // yang menghapus riwayat NegoPenawaranItem pada KunjunganSales).
+        const oldPpnMult =
+          Number(existing.pajakPersen ?? 0) > 0
+            ? 1 + Number(existing.pajakPersen) / 100
+            : 1;
+        const newPpnMult =
+          effectivePajakPersen > 0 ? 1 + effectivePajakPersen / 100 : 1;
+
         const remainingOld = [...existing.items];
         for (const entry of itemsToCreate) {
           const matchIdx = remainingOld.findIndex(
@@ -718,6 +731,57 @@ export async function updatePenawaran(
                 namaAlias: entry.namaAlias ?? null,
               },
             });
+
+            // Catat riwayat perubahan harga / markup / CRN bila ada perbedaan angka
+            const oldQty = Number(matched.qty) || 1;
+            const newQty = Number(entry.data.qty) || 1;
+            const oldDppUnit = toMoney(Number(matched.hargaJualFinal) / oldQty);
+            const newDppUnit = toMoney(
+              Number(entry.data.hargaJualFinal) / newQty
+            );
+            const oldPdfUnit = toMoney(oldDppUnit * oldPpnMult);
+            const newPdfUnit = toMoney(newDppUnit * newPpnMult);
+            const oldCrn = toMoney(Number(matched.crnPerUnit ?? 0));
+            const newCrn = toMoney(Number(entry.data.crnPerUnit ?? 0));
+            const oldMarkup = Number(matched.markupPersen ?? 0);
+            const newMarkup = Number(entry.data.markupPersen ?? 0);
+
+            if (
+              Math.abs(oldPdfUnit - newPdfUnit) >= 1 ||
+              Math.abs(oldCrn - newCrn) >= 1 ||
+              Math.abs(oldMarkup - newMarkup) >= 0.01
+            ) {
+              const namaAsli =
+                matched.produk?.namaProduk ??
+                matched.bahanMurni?.nama ??
+                "Barang";
+              const namaBarang =
+                (entry.namaAlias ?? matched.namaAlias)?.trim() || namaAsli;
+              const satuan =
+                matched.produk?.satuanTarget ??
+                matched.bahanMurni?.satuan ??
+                "Satuan";
+              await tx.riwayatPerubahanPenawaran.create({
+                data: {
+                  penawaranId: updated.id,
+                  sumber: "EDIT_MANUAL",
+                  nomorKunjungan: null,
+                  namaBarang,
+                  satuan,
+                  qty: newQty,
+                  hargaPdfSebelum: oldPdfUnit,
+                  hargaPdfSesudah: newPdfUnit,
+                  hargaNonCrnSebelum: Math.max(0, toMoney(oldDppUnit - oldCrn)),
+                  hargaNonCrnSesudah: Math.max(0, toMoney(newDppUnit - newCrn)),
+                  crnSebelum: oldCrn,
+                  crnSesudah: newCrn,
+                  markupPersenSebelum: oldMarkup,
+                  markupPersenSesudah: newMarkup,
+                  diubahOlehNama: ctx.nama || "Admin",
+                  catatan: "Perubahan harga / CRN melalui Edit Surat Penawaran.",
+                },
+              });
+            }
           } else {
             await tx.penawaranItem.create({
               data: {
@@ -748,6 +812,7 @@ export async function updatePenawaran(
     );
 
     revalidateModulPenawaran();
+    revalidatePath(`/penawaran/${id}`);
     revalidatePath(`/penawaran/${id}/edit`);
     return {
       success: true,

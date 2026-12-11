@@ -125,6 +125,7 @@ export default async function OperasionalPage({
       <div className="pt-4">
         <OperasionalClient
           data={data}
+          isSuperAdmin={ctx.isSuperAdmin}
           showCabangColumn={canChooseCabang && !scopedCabangId}
           cabangs={cabangAktif}
           defaultCabangId={scopedCabangId ?? undefined}

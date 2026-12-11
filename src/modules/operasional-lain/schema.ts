@@ -28,3 +28,14 @@ export const operasionalSchema = z.object({
     .number({ invalid_type_error: "Harga satuan harus angka" })
     .positive("Harga satuan harus lebih dari 0"),
 });
+
+export const editOperasionalSchema = operasionalSchema.extend({
+  operasionalId: z.string().uuid("ID pengeluaran operasional tidak valid"),
+  alasanEdit: z
+    .string()
+    .trim()
+    .min(3, "Catatan alasan edit wajib diisi (minimal 3 karakter)")
+    .max(500, "Catatan alasan edit maksimal 500 karakter"),
+});
+
+export type EditOperasionalInput = z.infer<typeof editOperasionalSchema>;

@@ -1121,3 +1121,160 @@ export async function getKatalogHargaLockedByCabang(
   }
   return map;
 }
+
+export type RiwayatPerubahanPenawaranDTO = {
+  id: string;
+  sumber: "VERIFIKASI_NEGO" | "EDIT_MANUAL";
+  nomorKunjungan: string | null;
+  namaBarang: string;
+  satuan: string;
+  qty: number;
+  hargaPdfSebelum: number;
+  hargaPdfSesudah: number;
+  hargaNonCrnSebelum: number;
+  hargaNonCrnSesudah: number;
+  crnSebelum: number;
+  crnSesudah: number;
+  markupPersenSebelum: number;
+  markupPersenSesudah: number;
+  diubahOlehNama: string;
+  catatan: string | null;
+  createdAtLabel: string;
+};
+
+export type KunjunganTerkaitSphDTO = {
+  id: string;
+  nomorKunjungan: string;
+  salesNama: string;
+  tanggalJadwal: string;
+  status: string;
+  hasilPenawaran: string | null;
+  checkinAtLabel: string | null;
+  verifikatorNama: string | null;
+  verifiedAtLabel: string | null;
+  catatanVerifikasi: string | null;
+};
+
+export type SuratPenawaranDetailDTO = SuratPenawaranListDTO & {
+  riwayatPerubahan: RiwayatPerubahanPenawaranDTO[];
+  kunjunganTerkait: KunjunganTerkaitSphDTO[];
+};
+
+export async function getSuratPenawaranDetail(
+  id: string
+): Promise<SuratPenawaranDetailDTO | null> {
+  const [list, riwayatRows, kunjunganRows] = await Promise.all([
+    getSuratPenawaranList(),
+    prisma.riwayatPerubahanPenawaran.findMany({
+      where: { penawaranId: id },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.kunjunganSales.findMany({
+      where: { penawaranId: id },
+      include: {
+        sales: { select: { nama: true } },
+        verifikator: { select: { nama: true } },
+        negoItems: true,
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
+
+  const base = list.find((r) => r.id === id);
+  if (!base) return null;
+
+  const ppnMult = base.pajakPersen > 0 ? 1 + base.pajakPersen / 100 : 1;
+
+  const riwayatPerubahan: RiwayatPerubahanPenawaranDTO[] = riwayatRows.map(
+    (h) => ({
+      id: h.id,
+      sumber:
+        h.sumber === "VERIFIKASI_NEGO" ? "VERIFIKASI_NEGO" : "EDIT_MANUAL",
+      nomorKunjungan: h.nomorKunjungan,
+      namaBarang: h.namaBarang,
+      satuan: h.satuan,
+      qty: Number(h.qty),
+      hargaPdfSebelum: toMoney(Number(h.hargaPdfSebelum)),
+      hargaPdfSesudah: toMoney(Number(h.hargaPdfSesudah)),
+      hargaNonCrnSebelum: toMoney(Number(h.hargaNonCrnSebelum)),
+      hargaNonCrnSesudah: toMoney(Number(h.hargaNonCrnSesudah)),
+      crnSebelum: toMoney(Number(h.crnSebelum)),
+      crnSesudah: toMoney(Number(h.crnSesudah)),
+      markupPersenSebelum: Number(h.markupPersenSebelum),
+      markupPersenSesudah: Number(h.markupPersenSesudah),
+      diubahOlehNama: h.diubahOlehNama,
+      catatan: h.catatan,
+      createdAtLabel: formatWaktuWIB(h.createdAt),
+    })
+  );
+
+  // Fallback otomatis untuk negosiasi lama yang sudah disetujui sebelum tabel riwayat_perubahan_penawaran ada
+  const existingNegoKeys = new Set(
+    riwayatPerubahan
+      .filter((h) => h.sumber === "VERIFIKASI_NEGO" && h.nomorKunjungan)
+      .map((h) => `${h.nomorKunjungan}::${h.namaBarang.toLowerCase()}`)
+  );
+
+  for (const k of kunjunganRows) {
+    if (k.status !== "NEGO_DISETUJUI") continue;
+    for (const ni of k.negoItems) {
+      if (ni.hargaDisetujuiSatuan === null) continue;
+      const key = `${k.nomorKunjungan}::${ni.namaBarang.toLowerCase()}`;
+      if (existingNegoKeys.has(key)) continue;
+
+      const hargaPdfSebelum = toMoney(Number(ni.hargaAwalPerSatuan));
+      const hargaPdfSesudah = toMoney(Number(ni.hargaDisetujuiSatuan));
+      const crnSebelum = toMoney(Number(ni.crnAwalPerUnit ?? 0));
+      const crnSesudah =
+        ni.crnDisetujuiPerUnit !== null
+          ? toMoney(Number(ni.crnDisetujuiPerUnit))
+          : crnSebelum;
+      riwayatPerubahan.push({
+        id: `legacy-${ni.id}`,
+        sumber: "VERIFIKASI_NEGO",
+        nomorKunjungan: k.nomorKunjungan,
+        namaBarang: ni.namaBarang,
+        satuan: ni.satuan,
+        qty: Number(ni.qty),
+        hargaPdfSebelum,
+        hargaPdfSesudah,
+        hargaNonCrnSebelum: Math.max(
+          0,
+          toMoney(hargaPdfSebelum / ppnMult - crnSebelum)
+        ),
+        hargaNonCrnSesudah: Math.max(
+          0,
+          toMoney(hargaPdfSesudah / ppnMult - crnSesudah)
+        ),
+        crnSebelum,
+        crnSesudah,
+        markupPersenSebelum: 0,
+        markupPersenSesudah: 0,
+        diubahOlehNama: k.verifikator?.nama ?? "Super Admin",
+        catatan: k.catatanVerifikasi,
+        createdAtLabel: k.verifiedAt
+          ? formatWaktuWIB(k.verifiedAt)
+          : formatTanggalID(k.tanggalJadwal),
+      });
+    }
+  }
+
+  const kunjunganTerkait: KunjunganTerkaitSphDTO[] = kunjunganRows.map((k) => ({
+    id: k.id,
+    nomorKunjungan: k.nomorKunjungan,
+    salesNama: k.sales.nama,
+    tanggalJadwal: formatTanggalID(k.tanggalJadwal),
+    status: k.status,
+    hasilPenawaran: k.hasilPenawaran,
+    checkinAtLabel: k.checkinAt ? formatWaktuWIB(k.checkinAt) : null,
+    verifikatorNama: k.verifikator?.nama ?? null,
+    verifiedAtLabel: k.verifiedAt ? formatWaktuWIB(k.verifiedAt) : null,
+    catatanVerifikasi: k.catatanVerifikasi,
+  }));
+
+  return {
+    ...base,
+    riwayatPerubahan,
+    kunjunganTerkait,
+  };
+}

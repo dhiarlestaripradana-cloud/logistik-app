@@ -50,3 +50,14 @@ export const kasManualSchema = z.object({
 });
 
 export type KasManualInput = z.infer<typeof kasManualSchema>;
+
+export const editKasManualSchema = kasManualSchema.extend({
+  id: z.string().uuid("ID transaksi kas tidak valid"),
+  alasanEdit: z
+    .string()
+    .trim()
+    .min(3, "Catatan alasan edit wajib diisi (minimal 3 karakter)")
+    .max(500, "Catatan alasan edit maksimal 500 karakter"),
+});
+
+export type EditKasManualInput = z.infer<typeof editKasManualSchema>;
